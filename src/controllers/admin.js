@@ -83,14 +83,15 @@ export async function adminController() {
     const seq=++priceRequest;
     costoUnitario.value='';
     showPurchaseTotal();
-    if(!productoId.value || !proveedorId.value){priceHint.textContent='Selecciona el producto y el proveedor para consultar el precio.';return;}
+    if(!productoId.value){priceHint.textContent='Selecciona un producto para consultar su costo.';return;}
     priceHint.textContent='Consultando precio de compra…';
     try{
       const price=await administration.purchasePrice(productoId.value,proveedorId.value);
       if(seq!==priceRequest || !auth.isAdmin)return;
-      if(price.costoUnitario==null){priceHint.textContent='Primera compra con este proveedor. Ingresa el precio acordado.';return;}
+      if(price.costoUnitario==null){priceHint.textContent='Producto sin costo de referencia. Ingresa el valor unitario de la factura.';return;}
       costoUnitario.value=Number(price.costoUnitario).toFixed(2);
-      priceHint.textContent=price.origen==='ultima-compra'?'Último precio pagado a este proveedor.':'Tarifa inicial de Distribuidora del aula.';
+      priceHint.textContent=price.origen==='estimado'?'Costo estimado. Puedes ajustarlo según la factura.':
+        proveedorId.value?'Último costo registrado con este proveedor.':'Último costo registrado sin proveedor.';
       showPurchaseTotal();
     }catch(error){if(seq===priceRequest && auth.isAdmin)priceHint.textContent='No se pudo consultar el precio. Puedes ingresar el de la factura.';}
   }

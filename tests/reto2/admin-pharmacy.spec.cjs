@@ -47,6 +47,8 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await page.goto('/admin.html?tabla=lotes');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').click();
   await expect(page.locator('#lot-form input[name="cantidad"]')).toHaveCount(1);
   await page.locator('#lot-productoId').selectOption('solar');await page.locator('#lot-proveedorId').selectOption({label:supplierName});
+  await expect(page.locator('#lot-costoUnitario')).toHaveValue('6.40');
+  await expect(page.locator('#lot-costoUnitario-help')).toContainText('Costo estimado');
   const batch='FAB-007-'+testInfo.project.name;
   const priorLot=await page.request.post('/api/admin/lotes',{headers:{Origin:new URL(page.url()).origin,'X-Farmacia-Web':'1'},data:{productoId:'solar',loteFabricante:batch,vencimiento:'2091-01-01',cantidad:1,costoUnitario:2}});
   expect(priorLot.status()).toBe(201);

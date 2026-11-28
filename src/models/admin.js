@@ -18,7 +18,7 @@ export const administration={
   suppliers:()=>allPages('/admin/proveedores'),
   kardex:(productoId,page)=>request('/admin/kardex/'+encodeURIComponent(productoId)+'?page='+page+'&pageSize=20'),
   lotLedger:(codigo,tipo)=>request('/admin/kardex?'+new URLSearchParams({codigo,tipo})),
-  purchasePrice:(productoId,proveedorId)=>request('/admin/lotes/precio-compra?'+new URLSearchParams({productoId,proveedorId})),
+  purchasePrice:(productoId,proveedorId)=>request('/admin/lotes/precio-compra?'+new URLSearchParams(proveedorId?{productoId,proveedorId}:{productoId})),
   lots:productoId=>allPages('/admin/lotes', '&productoId='+encodeURIComponent(productoId)),
   saveSupplier:(values,id)=>request('/admin/proveedores'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body:values}),
   saveLot:values=>request('/admin/lotes',{method:'POST',body:values}),

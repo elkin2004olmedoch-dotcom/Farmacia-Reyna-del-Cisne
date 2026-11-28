@@ -24,6 +24,10 @@ test('precio automático por producto y proveedor toma la última recepción y r
  await api.get(endpoint).query(pair).expect(401);
  await authorize(api.get(endpoint),user).query(pair).expect(403);
  const price=async query=>(await authorize(api.get(endpoint)).query(query).expect(200)).body.data;
+ const nasal={productoId:'catalogo-bizare-solucion-nasal-isotonica-125-ml-c5b6ed40'};
+ assert.deepEqual(await price(nasal),{costoUnitario:3.95,origen:'estimado'});
+ assert.deepEqual(await price({...nasal,proveedorId:vendor.id}),{costoUnitario:3.95,origen:'estimado'});
+ assert.deepEqual(await price({productoId:'solar'}),{costoUnitario:6.4,origen:'estimado'});
  assert.equal((await price(pair)).costoUnitario,null);
  for(const [index,cost] of [3.25,0].entries()){
   await authorize(api.post('/api/admin/lotes')).send({...pair,numero:'precio-'+index,cantidad:1,vencimiento:'2090-01-01',costoUnitario:cost}).expect(201);

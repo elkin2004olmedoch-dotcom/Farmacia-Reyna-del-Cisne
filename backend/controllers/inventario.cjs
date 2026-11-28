@@ -1,6 +1,7 @@
 const inventory=require('../models/inventario.cjs');
 const suppliers=require('../models/proveedores.cjs');
 const {AppError}=require('../middleware/errors.cjs');
+const costosDeReferencia=new Map(Object.entries(require('../../data/tarifario-referencia.json')));
 module.exports={
  async lastManufacturerLot(req,res){res.json({ok:true,data:await inventory.lastManufacturerLot(req.input.id)});},
  async lotLedger(req,res){res.json({ok:true,data:await inventory.lotLedger(req.input)});},
@@ -12,11 +13,10 @@ module.exports={
  async lots(req,res){res.json({ok:true,data:await inventory.listLots(req.input)});},
  async purchasePrice(req,res){
   const {productoId,proveedorId}=req.input;
-  const lot=await inventory.lastPurchasePrice(productoId,proveedorId);
-  const tariff=req.app.locals.tarifaAula;
-  const initial=tariff?.proveedorId===proveedorId?tariff.precios.get(productoId):undefined;
+  const lot=await inventory.lastPurchasePrice(productoId,proveedorId??null);
+  const initial=costosDeReferencia.get(productoId);
   res.json({ok:true,data:lot?{costoUnitario:lot.costoUnitario,origen:'ultima-compra'}:
-   {costoUnitario:initial??null,origen:initial!=null?'tarifa-aula':null}});
+   {costoUnitario:initial??null,origen:initial!=null?'estimado':null}});
  },
  async createLot(req,res){res.status(201).json({ok:true,data:await inventory.createLot(req.input,req.user.id)});},
  async movements(req,res){res.json({ok:true,data:await inventory.listMovements(req.input)});},
