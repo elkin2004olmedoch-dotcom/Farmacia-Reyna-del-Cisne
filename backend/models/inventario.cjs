@@ -1,4 +1,5 @@
 const db=require('./db.cjs');
+const {randomUUID}=require('node:crypto');
 const {Prisma}=require('./prisma-client.cjs');
 const {AppError}=require('../middleware/errors.cjs');
 const relation={producto:{select:{id:true,nombre:true}},proveedor:{select:{id:true,nombre:true}}};
@@ -66,6 +67,7 @@ async function kardex({id,page,pageSize}){
 }
 async function findProduct(tx,id){const product=await tx.producto.findFirst({where:{id,activo:true},include:{lotes:true}});if(!product)throw new AppError(404,'NOT_FOUND','El producto no está disponible.');return product;}
 async function createLot({productoId,numero,vencimiento,cantidad,costoUnitario,proveedorId},actorId) {
+ numero=numero || 'INTERNO-'+randomUUID();
  return db.$transaction(async tx=> {
   await findProduct(tx,productoId);
   if(proveedorId && !await tx.proveedor.findFirst({where:{id:proveedorId,activo:true}}))throw new AppError(422,'SUPPLIER_UNAVAILABLE','Selecciona un proveedor activo.');

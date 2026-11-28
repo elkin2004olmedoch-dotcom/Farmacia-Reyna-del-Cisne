@@ -53,6 +53,17 @@ test('PostgreSQL aislado conserva relaciones y comprueba PATCH, advertencias, re
  const commercial=(await request.patch('/api/productos/'+reference.id).set(headers).send({soloConsulta:true,esperadoUpdatedAt:(await db.producto.findUnique({where:{id:reference.id}})).updatedAt.toISOString()}).expect(200)).body.data;
  const priced=(await request.get('/api/productos?categoria=medicamentos&sort=high').expect(200)).body.data.items;assert.equal(priced.at(-1).id,commercial.id);
  const customer=await db.usuario.create({data:{nombre:'Cliente PostgreSQL',email:randomUUID()+'@example.ec',telefono:'+593991234567',passwordHash:'synthetic'}}),customerHeaders={Authorization:'Bearer '+jwt.sign({version:0},config.secret,{subject:customer.id,issuer:'farmacia-reina',audience:'farmacia-web',expiresIn:'5m'})};
+ const grouped=(await request.post('/api/productos').set(headers).send({nombre:'Producto PostgreSQL lotes',precio:5,stock:0,categoria:'bienestar',descripcion:'Producto sintético para kárdex',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase sintético'}).expect(201)).body.data;
+ for(let i=0;i<2;i++){
+  const entry=(await request.post('/api/admin/lotes').set(headers).send({productoId:grouped.id,vencimiento:'2090-01-01',cantidad:2,costoUnitario:1,proveedorId:supplier.id}).expect(201)).body.data;
+  assert.match(entry.numero,/^INTERNO-/);
+ }
+ const buyer={name:'Cliente PostgreSQL',email:'cliente-pg@example.ec',phone:'0991234567',documentType:'cedula',document:'0102030400',delivery:'pickup'};
+ const sale=(await request.post('/api/pedidos').set(customerHeaders).send({carrito:[{productoId:grouped.id,cantidad:3}],comprador:buyer,claveSolicitud:randomUUID()}).expect(201)).body.data;
+ const groupedLedger=(await request.get('/api/admin/kardex/'+grouped.id).set(headers).expect(200)).body.data;
+ assert.equal(groupedLedger.items.filter(row=>row.tipo==='venta').length,1);
+ assert.deepEqual([groupedLedger.items[0].salidas,groupedLedger.items[0].saldo,groupedLedger.items[0].loteNumero],[3,1,'Varios lotes']);
+ assert.equal(await db.movimientoInventario.count({where:{pedidoId:sale.id,tipo:'venta'}}),2);
  const beforeOrders=await db.pedido.count();
  const blocked=await request.post('/api/pedidos').set(customerHeaders).send({carrito:[{productoId:reference.id,cantidad:1}],comprador:{name:'Cliente PostgreSQL',email:'cliente-pg@example.ec',phone:'0991234567',documentType:'cedula',document:'0102030400',delivery:'pickup'},claveSolicitud:randomUUID()}).expect(409);
  assert.equal(blocked.body.error.code,'PRODUCT_CONSULTATION_ONLY');assert.equal(await db.pedido.count(),beforeOrders);assert.equal((await db.producto.findUnique({where:{id:reference.id}})).stock,2);
