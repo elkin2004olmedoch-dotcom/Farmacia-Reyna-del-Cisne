@@ -190,11 +190,11 @@ export async function adminController() {
   async function open(record,purchaseProduct){
     const origin=name,section=purchaseProduct?'lotes':name;
     const id=++openingId,opener=document.activeElement;
-    let choices=[];
-    if(purchaseProduct)choices=[purchaseProduct];
-    else if(section==='lotes')choices=(await administration.products()).filter(product=>product.activo);
-    else if(['promociones','movimientos'].includes(section))choices=(await catalog.all()).filter(product=>section!=='promociones'||globalThis.Farmacia.pharmacyPolicy.allowsPromotion(product));
-    const suppliers=['productos','lotes'].includes(section)?await administration.suppliers():null;
+    const choicesRequest=purchaseProduct?Promise.resolve([purchaseProduct]):
+      section==='lotes'?administration.products().then(products=>products.filter(product=>product.activo)):
+      ['promociones','movimientos'].includes(section)?catalog.all().then(products=>products.filter(product=>section!=='promociones'||globalThis.Farmacia.pharmacyPolicy.allowsPromotion(product))):Promise.resolve([]);
+    const [choices,suppliers]=await Promise.all([choicesRequest,
+      ['productos','lotes'].includes(section)?administration.suppliers():Promise.resolve(null)]);
     if(section==='usuarios' && record)record=await administration.user(record.id);
     if(id!==openingId || name!==origin || !auth.isAdmin || !dialog.isConnected)return;
     editing=record?.id || null;editingVersion=record?.updatedAt || null;previousFocus=opener;

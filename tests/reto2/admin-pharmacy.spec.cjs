@@ -44,7 +44,9 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await page.locator('#supplier-ruc').fill(syntheticRuc(testInfo.project.name));await page.locator('#supplier-email').fill('proveedor-'+testInfo.project.name+'@example.ec');await page.locator('#supplier-telefono').fill('+593979275988');
   await accessible(page,'Proveedor con validación ecuatoriana');const supplierResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/proveedores');await page.locator('#supplier-form [type=submit]').click();expect((await supplierResponse).status()).toBe(201);await expect(page.locator('#editor-dialog')).toBeHidden();
   const supplierRow=page.locator('#admin-table tbody tr').filter({hasText:supplierName});await expect(supplierRow.locator('[data-delete]')).toHaveCount(0);
-  await page.goto('/admin.html?tabla=lotes');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').click();await page.locator('#lot-productoId').selectOption('solar');await page.locator('#lot-proveedorId').selectOption({label:supplierName});
+  await page.goto('/admin.html?tabla=lotes');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').click();
+  await expect(page.locator('#lot-form input[name="cantidad"]')).toHaveCount(1);
+  await page.locator('#lot-productoId').selectOption('solar');await page.locator('#lot-proveedorId').selectOption({label:supplierName});
   const beforeResponse=await page.request.get('/api/productos/solar');const before=(await beforeResponse.json()).data;
   await expect(page.locator('#lot-total')).toHaveText('—');
   await page.locator('#lot-numero').fill('LOTE-'+suffix);await page.locator('#lot-cantidad').fill('3');await page.locator('#lot-costoUnitario').fill('4.25');await page.locator('#lot-vencimiento').fill('2020-01-01');await page.locator('#lot-form [type=submit]').click();await expect(page.locator('#lot-vencimiento')).toHaveAttribute('aria-invalid','true');

@@ -17,6 +17,23 @@ before(async()=> {
  userToken=(await request.post('/api/auth/register').send({nombre:buyer.name,email:buyer.email,telefono:buyer.phone,cedula:buyer.document,password:'FiscalPrueba2026!'}).expect(201)).body.data.token;
 });
 
+test('una venta que utiliza varios lotes aparece una sola vez en el kárdex',async()=>{
+ const item=await product({stock:0});
+ for(const numero of ['AGRUPADO-1','AGRUPADO-2']){
+  await request.post('/api/admin/lotes').set('Authorization',auth(adminToken))
+   .send({productoId:item.id,numero,vencimiento:'2035-12-31',cantidad:2,costoUnitario:1,proveedorId:null}).expect(201);
+ }
+ const pedido=await order(item.id,3);
+ await inventory.kardex({id:item.id,page:1,pageSize:20});
+ const path='/api/admin/kardex/'+item.id;
+ const ledger=(await request.get(path).set('Authorization',auth(adminToken)).expect(200)).body.data;
+ const ventas=ledger.items.filter(row=>row.tipo==='venta');
+ assert.equal(ventas.length,1);
+ assert.deepEqual([ventas[0].salidas,ventas[0].saldo,ventas[0].loteNumero],[3,1,'Varios lotes']);
+ assert.equal(await db.movimientoInventario.count({where:{pedidoId:pedido.id,tipo:'venta'}}),2);
+ const paged=(await request.get(path+'?pageSize=1&page=2').set('Authorization',auth(adminToken)).expect(200)).body.data;
+ assert.equal(paged.total,3);
+});
 test('descuento directo admite 85 %, persiste y conserva precio final original sin sumar IVA',async()=> {
  const created=await product({precio:100,descuentoPorcentaje:85});
  assert.equal(created.descuentoPorcentaje,85);assert.equal(Number(created.precio),100);
