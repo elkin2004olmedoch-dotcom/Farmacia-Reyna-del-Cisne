@@ -280,7 +280,7 @@ export async function adminController() {
     else if(section==='promociones')values={...fields,imagen:fields.imagen || null,alt:fields.imagen?fields.alt:null,descuentoPorcentaje:Number(fields.descuentoPorcentaje),activa:form.elements.activa.checked,vistaPrevia:form.elements.vistaPrevia.checked,orden:Number(fields.orden),inicio:ecuadorDateTime(fields.inicio),fin:ecuadorDateTime(fields.fin)};
     else if(section==='proveedores')values={...fields,activo:form.elements.activo.checked};
     else if(section==='usuarios'){values={...fields,username:fields.username?globalThis.Farmacia.validation.normalizeUsername(fields.username):null,activo:form.elements.activo.checked};if(!fields.password)delete values.password;if(editing)values.esperadoUpdatedAt=editingVersion;}
-    else if(section==='lotes')values={...fields,cantidad:Number(fields.cantidad),costoUnitario:Number(fields.costoUnitario),proveedorId:fields.proveedorId || null};
+    else if(section==='lotes')values={...fields,loteFabricante:fields.loteFabricante?.trim() || undefined,cantidad:Number(fields.cantidad),costoUnitario:Number(fields.costoUnitario),proveedorId:fields.proveedorId || null};
     else values={...fields,loteId:fields.loteId || null,cantidad:Number(fields.cantidad)};
     if(editing && ['promociones','proveedores'].includes(section))values.esperadoUpdatedAt=editingVersion;
     const save={productos:()=>partial?administration.patchProduct(values,editing):administration.saveProduct(values,editing),promociones:()=>administration.savePromotion(values,editing),proveedores:()=>administration.saveSupplier(values,editing),lotes:()=>administration.saveLot(values),movimientos:()=>administration.saveMovement(values),usuarios:()=>administration.saveUser(values,editing)}[section];

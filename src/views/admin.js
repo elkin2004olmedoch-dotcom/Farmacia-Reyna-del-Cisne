@@ -3,7 +3,7 @@ import {escape,money} from './common.js';
 import {publicImageUrl} from '../config.js';
 import {promotionPublication} from '../models/promotion-publication.js';
 const columns={
-  kardex:[['createdAt','Fecha · Ecuador'],['tipo','Movimiento'],['loteNumero','Lote'],['motivo','Motivo'],['entradas','Entradas'],['salidas','Salidas'],['saldo','Saldo']],
+  kardex:[['createdAt','Fecha · Ecuador'],['tipo','Movimiento'],['loteNumero','Referencia interna'],['loteFabricante','Lote del fabricante'],['motivo','Motivo'],['entradas','Entradas'],['salidas','Salidas'],['saldo','Saldo']],
   auditoria:[['createdAt','Fecha · Ecuador'],['actor','Administrador'],['accion','Acción'],['status','Resultado']],
   productos:[['id','ID'],['nombre','Nombre'],['categoria','Categoría'],['precio','PVP']],
   usuarios:[['id','ID'],['username','Usuario'],['nombre','Nombre'],['role','Rol'],['activo','Activo'],['createdAt','Creado']],
@@ -11,7 +11,7 @@ const columns={
   detalles:[['pedidoId','Pedido'],['productoId','Producto'],['nombreProducto','Nombre al comprar'],['cantidad','Cantidad'],['precioUnitario','Precio unitario'],['precioOriginal','Precio original'],['descuentoPorcentaje','Descuento %'],['ivaPorcentaje','IVA %'],['baseImponible','Base imponible'],['ivaMonto','IVA']],
   promociones:[['titulo','Campaña'],['productoId','Producto'],['descuentoPorcentaje','Descuento configurado %'],['publicacion','Estado y aplicación'],['inicio','Inicio'],['fin','Fin']],
   proveedores:[['nombre','Proveedor'],['ruc','RUC'],['email','Correo'],['telefono','Teléfono'],['direccion','Dirección'],['activo','Activo']],
-  lotes:[['producto','Producto'],['numero','Lote'],['proveedor','Proveedor'],['cantidadRecibida','Unidades recibidas'],['costoUnitario','Precio de compra por unidad'],['costoTotalCentavos','Total de compra'],['stock','Stock actual'],['vencimiento','Vencimiento']],
+  lotes:[['producto','Producto'],['numero','Referencia interna'],['loteFabricante','Lote del fabricante'],['proveedor','Proveedor'],['cantidadRecibida','Unidades recibidas'],['costoUnitario','Precio de compra por unidad'],['costoTotalCentavos','Total de compra'],['stock','Stock actual'],['vencimiento','Vencimiento']],
   movimientos:[['createdAt','Fecha · Ecuador'],['producto','Producto'],['lote','Lote'],['tipo','Movimiento'],['cantidad','Unidades'],['motivo','Motivo'],['actor','Registrado por']],
 };
 const dateTime=value=>new Intl.DateTimeFormat('es-EC',{dateStyle:'medium',timeStyle:'short',timeZone:'America/Guayaquil'}).format(new Date(value));

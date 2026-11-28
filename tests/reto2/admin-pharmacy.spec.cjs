@@ -60,6 +60,7 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await expect(page.locator('#lot-proveedorId')).toHaveValue(lot.proveedorId);
   await expect(page.locator('#lot-costoUnitario')).toHaveValue('4.25');
   await page.locator('#lot-vencimiento').fill(lot.vencimiento);
+  await page.getByLabel('Lote del fabricante',{exact:true}).fill('FAB-007');
   await page.locator('#lot-cantidad').fill('2');
   await expect(page.locator('#lot-total')).toContainText('8,50');
   await page.locator('#lot-costoUnitario').fill('4.10');
@@ -74,6 +75,7 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await page.goto('/admin.html?tabla=kardex&producto=solar');
   await expect(page.locator('#kardex-producto')).toHaveValue('solar');
   await expect(page.locator('#kardex-resumen')).toContainText('Stock actual: '+(before.stock+5));
+  await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero})).toContainText('FAB-007 (2 u.)');
   await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero}).locator('td').last()).toHaveText(String(before.stock+5));
   await page.goto('/admin.html?tabla=movimientos');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').focus();await page.keyboard.press('Enter');await page.locator('#movement-productoId').selectOption('solar');await expect(page.locator('#movement-loteId')).toBeEnabled();await page.locator('#movement-loteId').selectOption(lot.id);await page.locator('#movement-tipo').selectOption('salida');await page.locator('#movement-cantidad').fill('1');await page.locator('#movement-motivo').fill('Salida de una unidad por comprobación en tests');
   const movementResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/inventario/ajustes');await page.locator('#movement-form [type=submit]').click();expect((await movementResponse).status()).toBe(201);await expect(page.locator('#editor-dialog')).toBeHidden();expect((await (await page.request.get('/api/productos/solar')).json()).data.stock).toBe(before.stock+4);await expect(page.locator('#admin-table')).toContainText('Salida de una unidad por comprobación');

@@ -242,6 +242,7 @@ model Lote {
   productoId String
   producto Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)
   numero String
+  loteFabricante String?
   vencimiento String
   stock Int
   costoUnitario Decimal
