@@ -47,9 +47,11 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await page.goto('/admin.html?tabla=lotes');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').click();
   await expect(page.locator('#lot-form input[name="cantidad"]')).toHaveCount(1);
   await page.locator('#lot-productoId').selectOption('solar');await page.locator('#lot-proveedorId').selectOption({label:supplierName});
-  const beforeResponse=await page.request.get('/api/productos/solar');const before=(await beforeResponse.json()).data;
   const batch='FAB-007-'+testInfo.project.name;
-  await page.getByLabel('Lote del fabricante',{exact:true}).fill(batch);
+  const priorLot=await page.request.post('/api/admin/lotes',{headers:{Origin:new URL(page.url()).origin,'X-Farmacia-Web':'1'},data:{productoId:'solar',loteFabricante:batch,vencimiento:'2091-01-01',cantidad:1,costoUnitario:2}});
+  expect(priorLot.status()).toBe(201);
+  const beforeResponse=await page.request.get('/api/productos/solar');const before=(await beforeResponse.json()).data;
+  await expect(page.getByLabel('Lote del fabricante',{exact:true})).toHaveCount(0);
   await expect(page.locator('#lot-total')).toHaveText('—');
   await page.locator('#lot-cantidad').fill('3');await page.locator('#lot-costoUnitario').fill('4.25');await page.locator('#lot-vencimiento').fill('2020-01-01');await page.locator('#lot-form [type=submit]').click();await expect(page.locator('#lot-vencimiento')).toHaveAttribute('aria-invalid','true');
   await page.locator('#lot-vencimiento').fill(new Date(Date.now()+365*86400000).toISOString().slice(0,10));const lotResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/lotes');await page.locator('#lot-form [type=submit]').click();const savedLot=await lotResponse;expect(savedLot.status()).toBe(201);const lot=(await savedLot.json()).data;await expect(page.locator('#editor-dialog')).toBeHidden();
@@ -62,8 +64,7 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await expect(page.locator('#lot-proveedorId')).toHaveValue(lot.proveedorId);
   await expect(page.locator('#lot-costoUnitario')).toHaveValue('4.25');
   await page.locator('#lot-vencimiento').fill(lot.vencimiento);
-  await expect(page.getByLabel('Lote del fabricante',{exact:true})).toHaveValue(batch);
-  await page.getByLabel('El código coincide con el envase recibido').check();
+  await expect(page.locator('#lot-form [name=loteFabricante], #lot-confirmado')).toHaveCount(0);
   await page.locator('#lot-cantidad').fill('2');
   await expect(page.locator('#lot-total')).toContainText('8,50');
   await page.locator('#lot-costoUnitario').fill('4.10');
@@ -71,6 +72,7 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   const purchaseResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/lotes');
   await page.locator('#lot-form [type=submit]').click();
   const secondLot=(await (await purchaseResponse).json()).data;
+  expect(secondLot.loteFabricante).toBeNull();
   expect(secondLot.numero).toMatch(/^INTERNO-/);
   await expect(page.locator('#editor-dialog')).toBeHidden();
   await expect(row.locator('[data-product-stock]')).toHaveText(String(before.stock+5));
@@ -78,11 +80,11 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await page.goto('/admin.html?tabla=kardex&producto=solar');
   await expect(page.locator('#kardex-producto')).toHaveValue('solar');
   await expect(page.locator('#kardex-resumen')).toContainText('Stock actual: '+(before.stock+5));
-  await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero})).toContainText(batch+' (2 u.)');
+  await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero})).toContainText('Sin registrar (2 u.)');
   await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero}).locator('td').last()).toHaveText(String(before.stock+5));
   const batchSearch=page.getByLabel('Buscar por lote del fabricante');
   await batchSearch.fill(batch);
-  await expect(page.locator('#admin-table tbody tr td')).toHaveText([before.nombre,'5','0','5']);
+  await expect(page.locator('#admin-table tbody tr td')).toHaveText([before.nombre,'1','0','1']);
   await batchSearch.fill('SIN-ESTE-LOTE');
   await expect(page.locator('#kardex-resumen')).toContainText('Sin coincidencias');
   await batchSearch.fill('');

@@ -92,30 +92,6 @@ export async function adminController() {
     }catch(error){if(seq===priceRequest && auth.isAdmin)priceHint.textContent='No se pudo consultar el precio. Puedes ingresar el de la factura.';}
   }
   forms.lotes.elements.proveedorId.addEventListener('change',loadPurchasePrice);
-  const batchField=forms.lotes.elements.loteFabricante;
-  const batchHint=document.getElementById('lot-loteFabricante-help');
-  const batchCheck=document.getElementById('lot-confirmado');
-  let batchRequest=0;
-  function resetBatchHint(){
-    batchRequest++;
-    batchCheck.checked=false;
-    batchCheck.parentElement.hidden=true;
-    batchHint.textContent='Copia el código que aparece en el envase.';
-  }
-  batchField.addEventListener('input',resetBatchHint);
-  async function suggestBatch(productId){
-    resetBatchHint();
-    const seq=batchRequest;
-    batchField.value='';
-    if(!productId)return;
-    try{
-      const lot=await administration.lastManufacturerLot(productId);
-      if(seq!==batchRequest || !auth.isAdmin || !lot)return;
-      batchField.value=lot.loteFabricante;
-      batchHint.textContent='Último lote registrado para este producto, con vencimiento '+lot.vencimiento+'. Puedes cambiar el código.';
-      batchCheck.parentElement.hidden=false;
-    }catch{if(seq===batchRequest)batchHint.textContent='No se pudo consultar el último lote. Ingresa el código del envase.';}
-  }
   function pharmaceuticalRequired(){const form=forms.productos;form.elements.fundamentoIva.required=form.elements.ivaCategoria.value==='cero';for(const key of ['precio','stock'])form.elements[key].required=!form.elements.soloConsulta.checked;for(const key of ['pvpMaximo','laboratorio','presentacion','registroSanitario'])form.elements[key].required=form.elements.tipoProducto.value==='medicamento'&&!form.elements.soloConsulta.checked;}
   function errors(form,issues){
     if(!auth.isAdmin || !form.isConnected)return false;
@@ -252,7 +228,6 @@ export async function adminController() {
         const selected=preferred.get(product.value);
         supplier.value=available.has(selected)?selected:available.size===1?available.values().next().value:'';
         void loadPurchasePrice();
-        void suggestBatch(product.value);
       };
       product.onchange();
       form.elements.vencimiento.min=ecuadorToday();
@@ -310,10 +285,6 @@ export async function adminController() {
     if(image?.pending){status.textContent='Espera a que termine de cargar la imagen.';return;}
     const issues=adminFormIssues(form);if(!errors(form,issues)){status.textContent='Revisa los campos indicados antes de guardar.';return;}
     const fields=Object.fromEntries(new FormData(form));let values;
-    if(section==='lotes' && !batchCheck.parentElement.hidden && !batchCheck.checked){
-      status.textContent='Comprueba el lote en el envase y marca la confirmación, o corrige el código.';
-      batchCheck.focus();return;
-    }
     if(section==='productos'){
       values=productValues(form);
       if(partial){
@@ -326,7 +297,7 @@ export async function adminController() {
     else if(section==='promociones')values={...fields,imagen:fields.imagen || null,alt:fields.imagen?fields.alt:null,descuentoPorcentaje:Number(fields.descuentoPorcentaje),activa:form.elements.activa.checked,vistaPrevia:form.elements.vistaPrevia.checked,orden:Number(fields.orden),inicio:ecuadorDateTime(fields.inicio),fin:ecuadorDateTime(fields.fin)};
     else if(section==='proveedores')values={...fields,activo:form.elements.activo.checked};
     else if(section==='usuarios'){values={...fields,username:fields.username?globalThis.Farmacia.validation.normalizeUsername(fields.username):null,activo:form.elements.activo.checked};if(!fields.password)delete values.password;if(editing)values.esperadoUpdatedAt=editingVersion;}
-    else if(section==='lotes')values={...fields,loteFabricante:fields.loteFabricante?.trim() || undefined,cantidad:Number(fields.cantidad),costoUnitario:Number(fields.costoUnitario),proveedorId:fields.proveedorId || null};
+    else if(section==='lotes')values={...fields,cantidad:Number(fields.cantidad),costoUnitario:Number(fields.costoUnitario),proveedorId:fields.proveedorId || null};
     else values={...fields,loteId:fields.loteId || null,cantidad:Number(fields.cantidad)};
     if(editing && ['promociones','proveedores'].includes(section))values.esperadoUpdatedAt=editingVersion;
     const save={productos:()=>partial?administration.patchProduct(values,editing):administration.saveProduct(values,editing),promociones:()=>administration.savePromotion(values,editing),proveedores:()=>administration.saveSupplier(values,editing),lotes:()=>administration.saveLot(values),movimientos:()=>administration.saveMovement(values),usuarios:()=>administration.saveUser(values,editing)}[section];
@@ -391,8 +362,6 @@ export async function adminController() {
     for(const [key,value] of Object.entries(values)){const field=form.elements.namedItem(key);if(!field || value==null)continue;if(field.type==='checkbox')field.checked=Boolean(value);else field.value=String(value);}
     if(section==='lotes' && values.productoId && values.proveedorId===undefined)form.elements.productoId.dispatchEvent(new Event('change'));
     if(section==='lotes'){
-      if(values.productoId && values.proveedorId!==undefined)void suggestBatch(form.elements.productoId.value);
-      if(values.loteFabricante){resetBatchHint();batchField.value=String(values.loteFabricante);}
       if(values.proveedorId===null)form.elements.proveedorId.value='';
       if(values.costoUnitario!=null){
         priceRequest++;form.elements.costoUnitario.value=String(values.costoUnitario);priceHint.textContent='';showPurchaseTotal();
