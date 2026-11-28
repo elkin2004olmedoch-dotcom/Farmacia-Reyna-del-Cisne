@@ -3,6 +3,7 @@ const suppliers=require('../models/proveedores.cjs');
 const {AppError}=require('../middleware/errors.cjs');
 const costosDeReferencia=new Map(Object.entries(require('../../data/tarifario-referencia.json')));
 module.exports={
+ async assignLotSupplier(req,res){await inventory.assignLotSupplier(req.input);res.sendStatus(204);},
  async lastManufacturerLot(req,res){res.json({ok:true,data:await inventory.lastManufacturerLot(req.input.id)});},
  async lotLedger(req,res){res.json({ok:true,data:await inventory.lotLedger(req.input)});},
  async suppliers(req,res){res.json({ok:true,data:await suppliers.list(req.input)});},

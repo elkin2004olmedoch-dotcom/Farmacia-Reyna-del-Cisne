@@ -22,6 +22,7 @@ export const administration={
   lots:productoId=>allPages('/admin/lotes', '&productoId='+encodeURIComponent(productoId)),
   saveSupplier:(values,id)=>request('/admin/proveedores'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body:values}),
   saveLot:values=>request('/admin/lotes',{method:'POST',body:values}),
+  assignLotSupplier:(id,proveedorId)=>request('/admin/lotes/'+encodeURIComponent(id)+'/proveedor',{method:'PUT',body:{proveedorId}}),
   saveMovement:values=>request('/admin/inventario/ajustes',{method:'POST',body:values}),
   changeOrderState:(id,estado,esperadoUpdatedAt)=>request('/pedidos/'+encodeURIComponent(id)+'/estado',{method:'PUT',body:{estado,esperadoUpdatedAt}}),
   async order(id){

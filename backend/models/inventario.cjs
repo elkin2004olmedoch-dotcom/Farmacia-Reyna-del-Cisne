@@ -105,6 +105,18 @@ async function createLot({productoId,numero,loteFabricante,vencimiento,cantidad,
   return purchaseDetails(lot,cantidad);
  },serializable);
 }
+async function assignLotSupplier({id,proveedorId}){
+ return db.$transaction(async tx=>{
+  const lot=await tx.lote.findUnique({where:{id},select:{productoId:true,proveedorId:true}});
+  if(!lot)throw new AppError(404,'NOT_FOUND','No se encontró la compra.');
+  if(lot.proveedorId===proveedorId)return;
+  if(lot.proveedorId)throw new AppError(409,'SUPPLIER_ASSIGNED','Esta compra ya tiene proveedor.');
+  if(!await tx.proveedor.findFirst({where:{id:proveedorId,activo:true},select:{id:true}}))throw new AppError(422,'SUPPLIER_UNAVAILABLE','Selecciona un proveedor activo.');
+  const changed=await tx.lote.updateMany({where:{id,proveedorId:null},data:{proveedorId}});
+  if(!changed.count)throw new AppError(409,'SUPPLIER_ASSIGNED','Actualiza la compra para consultar su proveedor.');
+  await tx.producto.updateMany({where:{id:lot.productoId,proveedorId:null},data:{proveedorId}});
+ },serializable);
+}
 async function adjust({productoId,loteId,tipo,cantidad,motivo},actorId) {
  return db.$transaction(async tx=> {
   const product=await findProduct(tx,productoId);
@@ -156,4 +168,4 @@ async function restore(tx,details,pedidoId,actorId) {
   if(remaining>0)await tx.movimientoInventario.create({data:{productoId:line.productoId,pedidoId,actorId,tipo:'devolucion',cantidad:remaining,motivo:'Devolución sin lote por cancelación del pedido'}});
  }
 }
-module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,lotLedger,listLots,listMovements,kardex,createLot,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};
+module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,lotLedger,listLots,listMovements,kardex,createLot,assignLotSupplier,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};

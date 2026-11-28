@@ -37,6 +37,25 @@ test('precio automático por producto y proveedor toma la última recepción y r
  assert.equal((await price({...pair,productoId:randomUUID()})).costoUnitario,null);
 });
 
+test('asignar proveedor a una compra ya recibida conserva el saldo y es idempotente',async()=>{
+ const vendor=await supplier();
+ const item=(await authorize(api.post('/api/productos')).send({nombre:'Artículo de recepción',precio:5,stock:0,categoria:'cuidado',descripcion:'Producto de inventario para prueba',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase de prueba'}).expect(201)).body.data;
+ const lot=(await authorize(api.post('/api/admin/lotes')).send({productoId:item.id,cantidad:3,vencimiento:'2090-01-01',costoUnitario:3.95}).expect(201)).body.data;
+ await authorize(api.post('/api/admin/inventario/ajustes')).send({productoId:item.id,loteId:lot.id,tipo:'salida',cantidad:1,motivo:'Salida para control del saldo'}).expect(201);
+ const path='/api/admin/lotes/'+lot.id+'/proveedor',body={proveedorId:vendor.id};
+ await authorize(api.put(path),user).send(body).expect(403);
+ await authorize(api.put(path)).send({...body,stock:3}).expect(422);
+ await authorize(api.put(path)).send({proveedorId:randomUUID()}).expect(422);
+ for(let i=0;i<2;i++)await authorize(api.put(path)).send(body).expect(204);
+ await authorize(api.put(path)).send({proveedorId:randomUUID()}).expect(409);
+ assert.deepEqual(await db.producto.findUnique({where:{id:item.id},select:{stock:true,proveedorId:true}}),{stock:2,...body});
+ assert.equal(await db.lote.count({where:{productoId:item.id}}),1);
+ assert.equal(await db.movimientoInventario.count({where:{productoId:item.id}}),2);
+ const rows=(await authorize(api.get('/api/admin/kardex')).query({tipo:'referencia',codigo:lot.numero}).expect(200)).body.data;
+ assert.deepEqual(rows,[{id:item.id,nombre:item.nombre,entradas:3,salidas:1,saldo:2}]);
+ assert.equal((await authorize(api.get('/api/admin/lotes/precio-compra')).query({productoId:item.id,...body}).expect(200)).body.data.origen,'ultima-compra');
+});
+
 test('el producto conserva su proveedor habitual en administración y lo omite en el catálogo público',async()=>{
  const saved=await supplier();
  const values={nombre:'Artículo abastecido',precio:2,stock:3,categoria:'cuidado',descripcion:'Artículo para control de abastecimiento',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase de prueba'};

@@ -12,6 +12,7 @@ const adminWrites=new Map([
   ['POST /api/admin/proveedores','supplier.create'],['PUT /api/admin/proveedores/:id','supplier.update'],
   ['PATCH /api/admin/proveedores/:id','supplier.update'],['DELETE /api/admin/proveedores/:id','supplier.deactivate'],
   ['POST /api/admin/lotes','inventory.lot.create'],['POST /api/admin/inventario/ajustes','inventory.adjust'],
+  ['PUT /api/admin/lotes/:id/proveedor','inventory.lot.supplier'],
   ['PUT /api/pedidos/:id/estado','order.status.update'],
   ['POST /api/pedidos/:id/pago/payphone','payment.start'],
   ['PUT /api/admin/facturacion/configuracion','billing.configuration.update'],['POST /api/admin/facturacion/certificado','billing.certificate.upload'],

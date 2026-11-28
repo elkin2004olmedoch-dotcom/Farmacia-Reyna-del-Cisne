@@ -101,6 +101,13 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await page.getByRole('link',{name:lot.numero,exact:true}).click();
   await expect(batchSearch).toHaveValue(lot.numero);
   await expect(page.locator('#admin-table tbody tr td')).toHaveText([before.nombre,'3','1','2']);
+  await page.goto('/admin.html?tabla=lotes');
+  const oldRow=page.locator('#admin-table tbody tr').filter({hasText:batch});
+  await oldRow.getByRole('button',{name:'Asignar proveedor'}).click();
+  const assignDialog=page.getByRole('dialog',{name:'Asignar proveedor a la compra'});
+  await assignDialog.getByRole('combobox').selectOption({label:supplierName});
+  await assignDialog.getByRole('button',{name:'Guardar proveedor'}).click();
+  await expect(oldRow).toContainText(supplierName);
 });
 
 test('tarifas de IVA con vigencia de Ecuador, historial accesible y teclado en 320, 768 y 1920 px',async({page},testInfo)=>{

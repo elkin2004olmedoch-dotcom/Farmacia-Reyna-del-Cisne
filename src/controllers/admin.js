@@ -281,10 +281,33 @@ export async function adminController() {
     form.elements.activa.checked=true;form.elements.vistaPrevia.checked=false;promotionEditorState(form);form.requestSubmit();
   });
   forms.movimientos.elements.productoId.addEventListener('change',()=>void loadMovementLots());
+  const supplierDialog=document.getElementById('lot-supplier-dialog');
+  const supplierForm=document.getElementById('lot-supplier-form');
+  async function chooseLotSupplier(row){
+    const data=await administration.suppliers();
+    if(name!=='lotes' || !auth.isAdmin || supplierDialog.open)return;
+    const active=data.items.filter(item=>item.activo);
+    if(!active.length){message('Registra un proveedor activo en Proveedores para asignarlo a esta compra.',true);return;}
+    populate(supplierForm.elements.proveedorId,active,{empty:active.length===1?null:'Selecciona un proveedor'});
+    supplierForm.elements.proveedorId.required=true;
+    supplierForm.dataset.lot=row.id;
+    document.getElementById('lot-supplier-reference').textContent=row.producto.nombre+' · '+row.numero;
+    supplierDialog.showModal();
+  }
+  document.getElementById('lot-supplier-cancel').addEventListener('click',()=>supplierDialog.close());
+  supplierForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const button=supplierForm.querySelector('[type=submit]');
+    if(button.disabled || !auth.isAdmin)return;
+    busy(button,true);
+    try{await administration.assignLotSupplier(supplierForm.dataset.lot,supplierForm.elements.proveedorId.value);supplierDialog.close();await render();message('Proveedor asignado a la compra.');}
+    catch(error){supplierDialog.close();message(error.message,true);}
+    finally{busy(button,false);}
+  });
   document.getElementById('admin-table').addEventListener('click',async event=>{
     const button=event.target.closest('button');if(!button)return;
-    const row=result?.items.find(row=>row.id===(button.dataset.edit || button.dataset.delete || button.dataset.orderState || button.dataset.purchase));if(!row)return;
-    try{if(button.dataset.purchase){await open(undefined,row);}else if(button.dataset.orderState){stateFocus=button;stateOrder=row;orderStateView(row);stateDialog.showModal();stateForm.querySelector('select').focus();}else if(button.dataset.edit)await open(row);else if(button.dataset.delete && await confirmAction(`¿Eliminar ${row.nombre || row.titulo}? Los productos vendidos se conservan en el historial.`)){busy(button,true);await (name==='productos'?administration.removeProduct(row.id):administration.removePromotion(row.id));await render();if(auth.isAdmin){document.getElementById('admin-create')?.focus();message('Registro eliminado.');}}}catch(error){message(error.message,true);}finally{if(button.isConnected)busy(button,false);}
+    const row=result?.items.find(row=>row.id===(button.dataset.edit || button.dataset.delete || button.dataset.orderState || button.dataset.purchase || button.dataset.lotSupplier));if(!row)return;
+    try{if(button.dataset.lotSupplier){await chooseLotSupplier(row);}else if(button.dataset.purchase){await open(undefined,row);}else if(button.dataset.orderState){stateFocus=button;stateOrder=row;orderStateView(row);stateDialog.showModal();stateForm.querySelector('select').focus();}else if(button.dataset.edit)await open(row);else if(button.dataset.delete && await confirmAction(`¿Eliminar ${row.nombre || row.titulo}? Los productos vendidos se conservan en el historial.`)){busy(button,true);await (name==='productos'?administration.removeProduct(row.id):administration.removePromotion(row.id));await render();if(auth.isAdmin){document.getElementById('admin-create')?.focus();message('Registro eliminado.');}}}catch(error){message(error.message,true);}finally{if(button.isConnected)busy(button,false);}
   });
   async function saveEditor(section,form,event,partial=false){
     event.preventDefault();if(!auth.isAdmin || !form.isConnected || form.querySelector('button[aria-busy=true]'))return;
