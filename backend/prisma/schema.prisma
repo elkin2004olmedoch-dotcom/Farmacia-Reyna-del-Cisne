@@ -252,6 +252,7 @@ model Lote {
   movimientos MovimientoLote[]
   detalles PedidoDetalleLote[]
   @@unique([productoId, numero])
+  @@index([numero])
   @@index([loteFabricante, productoId])
   @@index([productoId, vencimiento])
 }

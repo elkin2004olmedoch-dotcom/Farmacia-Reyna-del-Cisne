@@ -82,7 +82,11 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await expect(page.locator('#kardex-resumen')).toContainText('Stock actual: '+(before.stock+5));
   await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero})).toContainText('Sin registrar (2 u.)');
   await expect(page.locator('#admin-table tbody tr').filter({hasText:secondLot.numero}).locator('td').last()).toHaveText(String(before.stock+5));
-  const batchSearch=page.getByLabel('Buscar por lote del fabricante');
+  const batchSearch=page.getByLabel('Código de búsqueda');
+  await expect(page.locator('#kardex-tipo')).toHaveValue('referencia');
+  await batchSearch.fill(secondLot.numero);
+  await expect(page.locator('#admin-table tbody tr td')).toHaveText([before.nombre,'2','0','2']);
+  await page.locator('#kardex-tipo').selectOption('fabricante');
   await batchSearch.fill(batch);
   await expect(page.locator('#admin-table tbody tr td')).toHaveText([before.nombre,'1','0','1']);
   await batchSearch.fill('SIN-ESTE-LOTE');
@@ -91,6 +95,10 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await expect(page.locator('#kardex-resumen')).toContainText('Stock actual');
   await page.goto('/admin.html?tabla=movimientos');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').focus();await page.keyboard.press('Enter');await page.locator('#movement-productoId').selectOption('solar');await expect(page.locator('#movement-loteId')).toBeEnabled();await page.locator('#movement-loteId').selectOption(lot.id);await page.locator('#movement-tipo').selectOption('salida');await page.locator('#movement-cantidad').fill('1');await page.locator('#movement-motivo').fill('Salida de una unidad por comprobación en tests');
   const movementResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/inventario/ajustes');await page.locator('#movement-form [type=submit]').click();expect((await movementResponse).status()).toBe(201);await expect(page.locator('#editor-dialog')).toBeHidden();expect((await (await page.request.get('/api/productos/solar')).json()).data.stock).toBe(before.stock+4);await expect(page.locator('#admin-table')).toContainText('Salida de una unidad por comprobación');
+  await page.goto('/admin.html?tabla=lotes');
+  await page.getByRole('link',{name:lot.numero,exact:true}).click();
+  await expect(batchSearch).toHaveValue(lot.numero);
+  await expect(page.locator('#admin-table tbody tr td')).toHaveText([before.nombre,'3','1','2']);
 });
 
 test('tarifas de IVA con vigencia de Ecuador, historial accesible y teclado en 320, 768 y 1920 px',async({page},testInfo)=>{

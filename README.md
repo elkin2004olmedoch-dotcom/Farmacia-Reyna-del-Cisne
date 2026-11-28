@@ -7,7 +7,7 @@
 | [Abrir la farmacia del aula](https://farmacia-reina-del-cisne-aula.onrender.com/index.html) | Portada pública para presentar el catálogo, comprar e iniciar sesión como cliente o administrador. |
 | [Buscar productos en administración](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=productos) | Busca por nombre en todo el catálogo. Requiere acceso administrativo. |
 | [Compras por lote](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=lotes) | Elige el producto y el proveedor para consultar el costo y registrar la entrada. |
-| [Kárdex del aula](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex) | Entradas, salidas y saldo por producto. Requiere acceso administrativo. |
+| [Kárdex del aula](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex) | Entradas, salidas y saldo por referencia interna, lote del fabricante o producto. Desde Compras por lote puedes abrir la referencia directamente. Requiere acceso administrativo. |
 | [Frontend · frontend/](./frontend/) | Plantillas de las pantallas y generador del sitio. |
 | [Código del navegador · src/](./src/) | HTML publicado, estilos, modelos, vistas y controladores del cliente. |
 | [Código del backend · backend/](./backend/) | Servidor Express, rutas de la API, permisos y acceso a la base de datos. |

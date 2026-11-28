@@ -66,6 +66,15 @@ test('PostgreSQL aislado conserva relaciones y comprueba PATCH, advertencias, re
  assert.equal(groupedLedger.items.filter(row=>row.tipo==='venta').length,1);
  assert.deepEqual([groupedLedger.items[0].salidas,groupedLedger.items[0].saldo,groupedLedger.items[0].loteNumero],[3,1,'Varios lotes']);
  assert.equal(await db.movimientoInventario.count({where:{pedidoId:sale.id,tipo:'venta'}}),2);
+ const recepciones=await db.lote.findMany({where:{productoId:grouped.id}});
+ assert.equal(recepciones.length,2);
+ for(const lote of recepciones){
+  const url='/api/admin/kardex?'+new URLSearchParams({tipo:'referencia',codigo:lote.numero});
+  await request.get(url).set(customerHeaders).expect(403);
+  assert.deepEqual((await request.get(url).set(headers).expect(200)).body.data,[{id:grouped.id,nombre:grouped.nombre,entradas:2,salidas:2-lote.stock,saldo:lote.stock}]);
+ }
+ assert.deepEqual((await request.get('/api/admin/kardex?tipo=referencia&codigo=FAB-000').set(headers).expect(200)).body.data,[]);
+ await request.get('/api/admin/kardex?tipo=otro&codigo=A').set(headers).expect(422);
  const batchUrl='/api/admin/kardex?codigo=FAB-000';
  await request.get(batchUrl).expect(401);
  await request.get(batchUrl).set(customerHeaders).expect(403);

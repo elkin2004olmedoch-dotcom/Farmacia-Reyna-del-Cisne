@@ -3,7 +3,7 @@ const suppliers=require('../models/proveedores.cjs');
 const {AppError}=require('../middleware/errors.cjs');
 module.exports={
  async lastManufacturerLot(req,res){res.json({ok:true,data:await inventory.lastManufacturerLot(req.input.id)});},
- async manufacturerLedger(req,res){res.json({ok:true,data:await inventory.manufacturerLedger(req.input.codigo)});},
+ async lotLedger(req,res){res.json({ok:true,data:await inventory.lotLedger(req.input)});},
  async suppliers(req,res){res.json({ok:true,data:await suppliers.list(req.input)});},
  async findSupplier(req,res){const data=await suppliers.find(req.input.id);if(!data)throw new AppError(404,'NOT_FOUND','No se encontró el proveedor.');res.json({ok:true,data});},
  async createSupplier(req,res){res.status(201).json({ok:true,data:await suppliers.create(req.input)});},

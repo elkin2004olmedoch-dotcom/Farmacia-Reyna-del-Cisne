@@ -17,10 +17,11 @@ function lastManufacturerLot(productoId){
  return db.lote.findFirst({where:{productoId,loteFabricante:{not:null},vencimiento:{gte:ecuadorDay()}},
   orderBy:[{createdAt:'desc'},{id:'desc'}],select:{loteFabricante:true,vencimiento:true}});
 }
-async function manufacturerLedger(codigo){
+async function lotLedger({codigo,tipo}){
+ const filtro=tipo==='referencia'?Prisma.sql`"numero"=${codigo}`:Prisma.sql`"loteFabricante"=${codigo}`;
  // Sumar el saldo de cada recepción una sola vez, aunque tenga varias ventas o ajustes.
  const rows=await db.$queryRaw`WITH lotes AS (
-   SELECT "id","productoId","stock" FROM "Lote" WHERE "loteFabricante"=${codigo}
+   SELECT "id","productoId","stock" FROM "Lote" WHERE ${filtro}
  ), saldos AS (
    SELECT "productoId",SUM("stock") AS saldo FROM lotes GROUP BY "productoId"
  ), movimientos AS (
@@ -155,4 +156,4 @@ async function restore(tx,details,pedidoId,actorId) {
   if(remaining>0)await tx.movimientoInventario.create({data:{productoId:line.productoId,pedidoId,actorId,tipo:'devolucion',cantidad:remaining,motivo:'Devolución sin lote por cancelación del pedido'}});
  }
 }
-module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,manufacturerLedger,listLots,listMovements,kardex,createLot,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};
+module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,lotLedger,listLots,listMovements,kardex,createLot,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};

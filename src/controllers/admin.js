@@ -50,14 +50,17 @@ export async function adminController() {
   let name=[...editableSections,'pedidos','usuarios','detalles','auditoria','fiscal','facturacion','datos','kardex',...(['zonas','entregas'].includes(requested)&&requestedRecord?['zonas','entregas']:[])].includes(requested)?requested:requested?'productos':'dashboard',page=/^[1-9]\d*$/.test(query.get('page') || '')?Math.min(100000,Number(query.get('page'))):1,result,editing=null,editingVersion=null,editingValues=null,summarySnapshot='',requestId=0,openingId=0,previousFocus=null,stateFocus=null,lotRequest=0;
   let kardexId=query.get('producto')||'';
   const batchSearch=document.getElementById('kardex-lote');
-  batchSearch.value=name==='kardex'?(query.get('lote')||'').slice(0,80):'';
+  const batchType=document.getElementById('kardex-tipo');
+  const batchParam=query.has('lote') && !query.has('referencia')?'lote':'referencia';
+  batchType.value=batchParam==='lote'?'fabricante':'referencia';
+  batchSearch.value=name==='kardex'?(query.get(batchParam)||'').slice(0,80):'';
   let batchTimer;
   const searchField=document.getElementById('admin-product-search');
   searchField.value=name==='productos' && !requestedRecord?(query.get('q') || '').slice(0,120):'';
   let searchTimer;
   let resourceKey=query.get('recurso') || 'productos',resources=null;
   const fullInventory=requested==='datos' && query.get('vista')==='completa';
-  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?(batchSearch.value.trim()?{lote:batchSearch.value.trim()}:{producto:kardexId}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
+  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?(batchSearch.value.trim()?{[batchType.value==='fabricante'?'lote':'referencia']:batchSearch.value.trim()}:{producto:kardexId}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
   const dialog=document.getElementById('editor-dialog');const forms=Object.fromEntries(Object.entries(sectionForms).map(([section,id])=>[section,document.getElementById(id)]));
   const productImage=imageController(forms.productos,'product');const promoImage=imageController(forms.promociones,'promotion');
   const stateDialog=document.getElementById('order-state-dialog');const stateForm=document.getElementById('order-state-form');let stateOrder=null;
@@ -158,8 +161,9 @@ export async function adminController() {
       if(tableName==='kardex')document.getElementById('kardex-producto').disabled=Boolean(batchSearch.value.trim());
       if(tableName==='kardex' && batchSearch.value.trim()){
         const codigo=batchSearch.value.trim();
-        const items=await administration.manufacturerLedger(codigo);
-        loaded={codigo,items,total:items.length,page:1,pageSize:Math.max(items.length,1)};
+        const tipo=batchType.value;
+        const items=await administration.lotLedger(codigo,tipo);
+        loaded={codigo,tipo,items,total:items.length,page:1,pageSize:Math.max(items.length,1)};
       }else if(tableName==='kardex'){
         const select=document.getElementById('kardex-producto');
         if(!silent || !select.options.length){
@@ -248,7 +252,7 @@ export async function adminController() {
     history.replaceState(null,'','admin.html?'+routeQuery());
     searchTimer=setTimeout(()=>{if(name==='productos' && auth.isAdmin)render().catch(error=>message(error.message,true));},200);
   });
-  batchSearch.addEventListener('input',()=>{
+  function refreshBatchSearch(){
     clearTimeout(batchTimer);
     requestId++;
     page=1;
@@ -256,7 +260,9 @@ export async function adminController() {
     document.getElementById('admin-table').textContent='Consultando inventario…';
     history.replaceState(null,'','admin.html?'+routeQuery());
     batchTimer=setTimeout(()=>{if(name==='kardex')render().catch(error=>message(error.message,true));},200);
-  });
+  }
+  batchSearch.addEventListener('input',refreshBatchSearch);
+  batchType.addEventListener('change',refreshBatchSearch);
   document.getElementById('admin-table-choice').addEventListener('change',async event=>{name=event.target.value;page=1;searchField.value='';history.replaceState(null,'','admin.html?tabla='+name);try{await render();}catch(error){message(error.message,true);}});
   for(const [id,offset] of [['admin-prev',-1],['admin-next',1]])document.getElementById(id).addEventListener('click',async()=>{page+=offset;history.replaceState(null,'','admin.html?'+routeQuery());try{await render();}catch(error){message(error.message,true);}});
   document.getElementById('admin-resource-select').addEventListener('change',async event=>{resourceKey=event.target.value;page=1;history.replaceState(null,'','admin.html?'+routeQuery());try{await render();}catch(error){message(error.message,true);}});
