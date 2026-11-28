@@ -13,6 +13,28 @@ const trackedStock=product=>(product.lotes || []).reduce((sum,lot)=>sum+lot.stoc
 function lastPurchasePrice(productoId,proveedorId){
  return db.lote.findFirst({where:{productoId,proveedorId},orderBy:[{createdAt:'desc'},{id:'desc'}],select:{costoUnitario:true}});
 }
+function lastManufacturerLot(productoId){
+ return db.lote.findFirst({where:{productoId,loteFabricante:{not:null},vencimiento:{gte:ecuadorDay()}},
+  orderBy:[{createdAt:'desc'},{id:'desc'}],select:{loteFabricante:true,vencimiento:true}});
+}
+async function manufacturerLedger(codigo){
+ // Sumar el saldo de cada recepción una sola vez, aunque tenga varias ventas o ajustes.
+ const rows=await db.$queryRaw`WITH lotes AS (
+   SELECT "id","productoId","stock" FROM "Lote" WHERE "loteFabricante"=${codigo}
+ ), saldos AS (
+   SELECT "productoId",SUM("stock") AS saldo FROM lotes GROUP BY "productoId"
+ ), movimientos AS (
+   SELECT l."productoId",
+     SUM(CASE WHEN m."tipo" IN ('entrada','devolucion') THEN m."cantidad" ELSE 0 END) AS entradas,
+     SUM(CASE WHEN m."tipo" IN ('salida','venta') THEN m."cantidad" ELSE 0 END) AS salidas
+   FROM lotes l JOIN "MovimientoLote" ml ON ml."loteId"=l."id"
+   JOIN "MovimientoInventario" m ON m."id"=ml."movimientoId" AND m."productoId"=l."productoId"
+   GROUP BY l."productoId"
+ ) SELECT p."nombre",p."id",s.saldo,COALESCE(m.entradas,0) AS entradas,COALESCE(m.salidas,0) AS salidas
+ FROM saldos s JOIN "Producto" p ON p."id"=s."productoId" LEFT JOIN movimientos m ON m."productoId"=s."productoId"
+ ORDER BY p."nombre",p."id"`;
+ return rows.map(({id,nombre,entradas,salidas,saldo})=>({id,nombre,entradas:Number(entradas),salidas:Number(salidas),saldo:Number(saldo)}));
+}
 function purchaseDetails(lot,cantidadRecibida){
  const costoTotalCentavos=cantidadRecibida==null?null:lot.costoUnitario.mul(100).round().mul(cantidadRecibida).toNumber();
  return {...lot,cantidadRecibida,costoTotalCentavos};
@@ -133,4 +155,4 @@ async function restore(tx,details,pedidoId,actorId) {
   if(remaining>0)await tx.movimientoInventario.create({data:{productoId:line.productoId,pedidoId,actorId,tipo:'devolucion',cantidad:remaining,motivo:'Devolución sin lote por cancelación del pedido'}});
  }
 }
-module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,listLots,listMovements,kardex,createLot,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};
+module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,manufacturerLedger,listLots,listMovements,kardex,createLot,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};

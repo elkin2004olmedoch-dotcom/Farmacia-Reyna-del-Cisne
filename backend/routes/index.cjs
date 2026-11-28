@@ -86,6 +86,8 @@ module.exports=config=> {
   router.post('/admin/lotes',auth,admin,...V.lot,V.validated,inventory.createLot);
   router.get('/admin/inventario/movimientos',auth,admin,...V.inventoryPagination,inventory.movements);
   router.get('/admin/kardex/:id',auth,admin,V.id,...V.pagination,inventory.kardex);
+  router.get('/admin/kardex',auth,admin,V.manufacturerCode,V.validated,inventory.manufacturerLedger);
+  router.get('/admin/lotes/ultimo-fabricante/:id',auth,admin,V.id,V.validated,inventory.lastManufacturerLot);
   router.post('/admin/inventario/ajustes',auth,admin,...V.adjustment,V.validated,inventory.adjust);
   router.get('/admin/recursos',auth,admin,adminTables.resources);
   router.get('/admin/roles',auth,admin,...V.pagination,adminTables.listResource('roles'));

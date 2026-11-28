@@ -49,12 +49,15 @@ export async function adminController() {
   const query=new URLSearchParams(location.search),requested=query.get('tabla'),requestedRecord=query.get('registro');
   let name=[...editableSections,'pedidos','usuarios','detalles','auditoria','fiscal','facturacion','datos','kardex',...(['zonas','entregas'].includes(requested)&&requestedRecord?['zonas','entregas']:[])].includes(requested)?requested:requested?'productos':'dashboard',page=/^[1-9]\d*$/.test(query.get('page') || '')?Math.min(100000,Number(query.get('page'))):1,result,editing=null,editingVersion=null,editingValues=null,summarySnapshot='',requestId=0,openingId=0,previousFocus=null,stateFocus=null,lotRequest=0;
   let kardexId=query.get('producto')||'';
+  const batchSearch=document.getElementById('kardex-lote');
+  batchSearch.value=name==='kardex'?(query.get('lote')||'').slice(0,80):'';
+  let batchTimer;
   const searchField=document.getElementById('admin-product-search');
   searchField.value=name==='productos' && !requestedRecord?(query.get('q') || '').slice(0,120):'';
   let searchTimer;
   let resourceKey=query.get('recurso') || 'productos',resources=null;
   const fullInventory=requested==='datos' && query.get('vista')==='completa';
-  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?{producto:kardexId}:{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
+  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?(batchSearch.value.trim()?{lote:batchSearch.value.trim()}:{producto:kardexId}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
   const dialog=document.getElementById('editor-dialog');const forms=Object.fromEntries(Object.entries(sectionForms).map(([section,id])=>[section,document.getElementById(id)]));
   const productImage=imageController(forms.productos,'product');const promoImage=imageController(forms.promociones,'promotion');
   const stateDialog=document.getElementById('order-state-dialog');const stateForm=document.getElementById('order-state-form');let stateOrder=null;
@@ -89,6 +92,30 @@ export async function adminController() {
     }catch(error){if(seq===priceRequest && auth.isAdmin)priceHint.textContent='No se pudo consultar el precio. Puedes ingresar el de la factura.';}
   }
   forms.lotes.elements.proveedorId.addEventListener('change',loadPurchasePrice);
+  const batchField=forms.lotes.elements.loteFabricante;
+  const batchHint=document.getElementById('lot-loteFabricante-help');
+  const batchCheck=document.getElementById('lot-confirmado');
+  let batchRequest=0;
+  function resetBatchHint(){
+    batchRequest++;
+    batchCheck.checked=false;
+    batchCheck.parentElement.hidden=true;
+    batchHint.textContent='Copia el código que aparece en el envase.';
+  }
+  batchField.addEventListener('input',resetBatchHint);
+  async function suggestBatch(productId){
+    resetBatchHint();
+    const seq=batchRequest;
+    batchField.value='';
+    if(!productId)return;
+    try{
+      const lot=await administration.lastManufacturerLot(productId);
+      if(seq!==batchRequest || !auth.isAdmin || !lot)return;
+      batchField.value=lot.loteFabricante;
+      batchHint.textContent='Último lote registrado para este producto, con vencimiento '+lot.vencimiento+'. Puedes cambiar el código.';
+      batchCheck.parentElement.hidden=false;
+    }catch{if(seq===batchRequest)batchHint.textContent='No se pudo consultar el último lote. Ingresa el código del envase.';}
+  }
   function pharmaceuticalRequired(){const form=forms.productos;form.elements.fundamentoIva.required=form.elements.ivaCategoria.value==='cero';for(const key of ['precio','stock'])form.elements[key].required=!form.elements.soloConsulta.checked;for(const key of ['pvpMaximo','laboratorio','presentacion','registroSanitario'])form.elements[key].required=form.elements.tipoProducto.value==='medicamento'&&!form.elements.soloConsulta.checked;}
   function errors(form,issues){
     if(!auth.isAdmin || !form.isConnected)return false;
@@ -152,7 +179,12 @@ export async function adminController() {
         if(!silent){resourceView(resources,resourceKey);history.replaceState(null,'','admin.html?'+routeQuery());}
       }
       let loaded=loadedResult;
-      if(tableName==='kardex'){
+      if(tableName==='kardex')document.getElementById('kardex-producto').disabled=Boolean(batchSearch.value.trim());
+      if(tableName==='kardex' && batchSearch.value.trim()){
+        const codigo=batchSearch.value.trim();
+        const items=await administration.manufacturerLedger(codigo);
+        loaded={codigo,items,total:items.length,page:1,pageSize:Math.max(items.length,1)};
+      }else if(tableName==='kardex'){
         const select=document.getElementById('kardex-producto');
         if(!silent || !select.options.length){
           const products=await administration.products();
@@ -220,6 +252,7 @@ export async function adminController() {
         const selected=preferred.get(product.value);
         supplier.value=available.has(selected)?selected:available.size===1?available.values().next().value:'';
         void loadPurchasePrice();
+        void suggestBatch(product.value);
       };
       product.onchange();
       form.elements.vencimiento.min=ecuadorToday();
@@ -239,6 +272,15 @@ export async function adminController() {
     page=1;
     history.replaceState(null,'','admin.html?'+routeQuery());
     searchTimer=setTimeout(()=>{if(name==='productos' && auth.isAdmin)render().catch(error=>message(error.message,true));},200);
+  });
+  batchSearch.addEventListener('input',()=>{
+    clearTimeout(batchTimer);
+    requestId++;
+    page=1;
+    document.getElementById('kardex-resumen').textContent='';
+    document.getElementById('admin-table').textContent='Consultando inventario…';
+    history.replaceState(null,'','admin.html?'+routeQuery());
+    batchTimer=setTimeout(()=>{if(name==='kardex')render().catch(error=>message(error.message,true));},200);
   });
   document.getElementById('admin-table-choice').addEventListener('change',async event=>{name=event.target.value;page=1;searchField.value='';history.replaceState(null,'','admin.html?tabla='+name);try{await render();}catch(error){message(error.message,true);}});
   for(const [id,offset] of [['admin-prev',-1],['admin-next',1]])document.getElementById(id).addEventListener('click',async()=>{page+=offset;history.replaceState(null,'','admin.html?'+routeQuery());try{await render();}catch(error){message(error.message,true);}});
@@ -268,6 +310,10 @@ export async function adminController() {
     if(image?.pending){status.textContent='Espera a que termine de cargar la imagen.';return;}
     const issues=adminFormIssues(form);if(!errors(form,issues)){status.textContent='Revisa los campos indicados antes de guardar.';return;}
     const fields=Object.fromEntries(new FormData(form));let values;
+    if(section==='lotes' && !batchCheck.parentElement.hidden && !batchCheck.checked){
+      status.textContent='Comprueba el lote en el envase y marca la confirmación, o corrige el código.';
+      batchCheck.focus();return;
+    }
     if(section==='productos'){
       values=productValues(form);
       if(partial){
@@ -345,6 +391,8 @@ export async function adminController() {
     for(const [key,value] of Object.entries(values)){const field=form.elements.namedItem(key);if(!field || value==null)continue;if(field.type==='checkbox')field.checked=Boolean(value);else field.value=String(value);}
     if(section==='lotes' && values.productoId && values.proveedorId===undefined)form.elements.productoId.dispatchEvent(new Event('change'));
     if(section==='lotes'){
+      if(values.productoId && values.proveedorId!==undefined)void suggestBatch(form.elements.productoId.value);
+      if(values.loteFabricante){resetBatchHint();batchField.value=String(values.loteFabricante);}
       if(values.proveedorId===null)form.elements.proveedorId.value='';
       if(values.costoUnitario!=null){
         priceRequest++;form.elements.costoUnitario.value=String(values.costoUnitario);priceHint.textContent='';showPurchaseTotal();
