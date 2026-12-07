@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #302e2b;
+  background: #fff8ec;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { background: #681e2a; color: white; }
+.bar, main { width: min(70rem, 100%); margin: auto; padding: 1rem clamp(1rem, 3vw, 2rem); }
+.bar, .heading, .actions, .brand { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.bar, .heading { justify-content: space-between; }
+.bar a { color: white; }
+.brand { font-weight: 700; text-decoration: none; }
+.brand img { object-fit: contain; background: #fff8ec; border-radius: .6rem; }
+h1, h2 { color: #681e2a; }
+h1 { font: 700 clamp(2rem, 5vw, 3.1rem)/1.1 Georgia, serif; margin: 1.4rem 0; }
+h2 { font-size: 1.2rem; margin: 0; }
+a { color: #681e2a; }
+button, input { font: inherit; }
+button { min-height: 44px; border: 1px solid #81404d; border-radius: .4rem; padding: .5rem 1rem; background: white; color: #681e2a; cursor: pointer; }
+button.primary { background: #681e2a; color: white; }
+button:disabled { opacity: .7; cursor: wait; }
+:focus-visible { outline: 3px solid #156691; outline-offset: 2px; }
+.access-card, .card { padding: clamp(1rem, 3vw, 1.5rem); background: #fffdf8; border: 1px solid #d9c9b9; border-radius: .65rem; overflow-wrap: anywhere; }
+.access-card { max-width: 32rem; margin: 2rem auto; }
+.access-card h1 { margin-top: 0; }
+.records { list-style: none; padding: 0; margin-block: .6rem; }
+.records li { padding-block: .5rem; }
+.records article { height: 100%; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem .8rem; }
+dt { font-weight: 650; }
+dd { margin: 0; min-width: 0; }
+.state { padding: .25rem .5rem; border: 1px solid #d9c9b9; border-radius: .3rem; font-size: .88rem; }
+fieldset { border: 0; padding: 0; margin: .75rem 0 0; min-inline-size: 0; }
+label { display: block; margin-bottom: .85rem; font-weight: 600; }
+input:not([type="checkbox"]) { display: block; width: 100%; margin-top: .25rem; min-height: 44px; padding: .55rem; border: 1px solid #807163; border-radius: .35rem; }
+.check { display: flex; align-items: center; min-height: 44px; gap: .35rem; }
+.error, .notice { padding: .7rem .9rem; border-left: 4px solid currentColor; background: white; }
+.error { color: #8e1c26; }
+.notice { color: #285637; }
+nav { margin-bottom: 2rem; }

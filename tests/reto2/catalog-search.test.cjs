@@ -22,6 +22,7 @@ fs.copyFileSync(path.join(source,'schema.prisma'),path.join(directory,'schema.pr
 fs.cpSync(path.join(source,'migrations'),path.join(directory,'migrations'),{recursive:true});
 execFileSync(process.execPath,[path.join(root,'node_modules/prisma/build/index.js'),'migrate','deploy','--schema',path.join(directory,'schema.prisma')],{cwd:directory,env:process.env,stdio:'pipe',windowsHide:true});
 require('dotenv').config=()=>({parsed:{}});
+delete process.env.GEMINI_API_KEY;
 const db=require('../../backend/models/db.cjs');
 const api=require('supertest')(require('../../backend/app.cjs')());
 const ids=items=>items.map(item=>item.id);
@@ -52,6 +53,20 @@ before(async()=>{
  await db.lote.create({data:{productoId:'expired',numero:'VENCIDO',stock:5,vencimiento:'2020-01-01',costoUnitario:1}});
 });
 after(async()=>{await db.$disconnect();});
+
+test(provider+': Goti responde con el mismo catálogo, precio vigente y stock vendible que la tienda',async()=>{
+ const ask=async pregunta=>(await api.post('/api/goti/consulta').send({pregunta}).expect(200)).body.data;
+ const names=await ask('¿Tienen parasetamol?');
+ assert.match(names.texto,/Paracetamol extra/);
+ assert.doesNotMatch(names.texto,/inactivo/);
+ const stock=await ask('¿Cuánto cuesta el Precio vencido?');
+ assert.match(stock.texto,/2 unidades disponibles/);
+ const promo=await ask('¿Cuánto cuesta el Precio campaña?');
+ assert.match(promo.texto,/\$3\.00/);
+ const ingredient=await ask('¿Tienen ascórbico?');
+ assert.match(ingredient.texto,/ÁCIDO cítrico/);
+ assert.match(ingredient.texto,/Cápsulas/);
+});
 
 test(provider+': busca sin acentos ni mayúsculas en nombre, descripción, metadatos y códigos',async()=>{
  for(const q of ['acido','ÁCIDO','formula para bienestar','laboratorios lopez','ascorbico','capsulas','acido-01','12345678','cítrico LÓPEZ']){
@@ -126,4 +141,22 @@ test(provider+': la aproximación usa un presupuesto de candidatos y puede no pr
  assert.deepEqual(result,{items:[],aproximadas:false});
  const exact=(await api.get('/api/productos/sugerencias').query({q:'zincovit',categoria:'bienestar'}).expect(200)).body.data;
  assert.deepEqual(ids(exact.items),['budget-last']);assert.equal(exact.aproximadas,false);
+});
+test(provider+': las variantes de Goti se limitan al principio activo y concentración registrados',async()=>{
+ const base={principioActivo:'Ibuprofeno',presentacion:'Tabletas',concentracion:'200 mg'};
+ await db.producto.createMany({data:[
+   product('goti-base',{...base,nombre:'Marca Goti'}),
+   product('goti-jarabe',{...base,presentacion:'Jarabe en frasco',concentracion:'100 mg/5 ml'}),
+   product('goti-500',{...base,concentracion:'500 mg'}),
+   product('goti-otro',{...base,principioActivo:'Ibuprofeno + otro',presentacion:'Jarabe'}),
+   product('goti-inactivo',{...base,activo:false,presentacion:'Jarabe'})
+ ]});
+ const ask=async(pregunta,extra={})=>(await api.post('/api/goti/consulta').send({pregunta,...extra}).expect(200)).body.data;
+ assert.equal((await ask('¿Tienen ivoprofeno 500 mg?')).referencia,'goti-500');
+ const original=await ask('¿Tienen Marca Goti?');
+ const ctx={temaAnterior:original.tema,referencia:original.referencia};
+ assert.equal((await ask('¿hay en jarabe?',ctx)).referencia,'goti-jarabe');
+ assert.equal((await ask('¿tienen de 500?',ctx)).referencia,'goti-base');
+ assert.equal((await ask('500 mg',ctx)).referencia,'goti-500');
+ assert.match((await ask('¿tienen de 100 mg?',ctx)).texto,/No encuentro/);
 });

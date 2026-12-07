@@ -50,10 +50,10 @@ export async function mascotaController({administration=false,courier=false,comm
   mode.add(new Option('Preguntar con Gemini','consulta'));
   modeLabel.append(mode);find('.preferences').append(modeLabel);
   const note=find('.local-note'),localNote=note.textContent;
-  let previousTopic=null,reference=null;
+  let previousTopic=null,reference=null,topicHistory=[];
   mode.addEventListener('change',()=>{
-    previousTopic=null;reference=null;
-    note.textContent=mode.value==='consulta'?'Google interpreta esta pregunta. Usa solo consultas generales, sin datos personales ni de salud.':localNote;
+    previousTopic=null;reference=null;topicHistory=[];
+    note.textContent=mode.value==='consulta'?'Google interpreta tu pregunta con los temas recientes y fichas públicas del catálogo. Evita datos personales o de salud.':localNote;
   });
   const canvas=find('#canvas');let context;try{context=canvas.getContext('2d');}catch{context=null;}
   // SVG keeps the same atlas and animation usable when Canvas is unavailable.
@@ -197,10 +197,14 @@ export async function mascotaController({administration=false,courier=false,comm
     try{
       if(consult){
         if(message.length>300)throw Error('Escribe tu pregunta en un máximo de 300 caracteres.');
-        const response=await fetch(apiUrl('/goti/consulta'),{method:'POST',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:message,temaAnterior:previousTopic,referencia:reference})});
+        const history=topicHistory;
+        const response=await fetch(apiUrl('/goti/consulta'),{method:'POST',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:message,temaAnterior:previousTopic,referencia:reference,historial:history})});
         if(!response.ok)throw Error(response.status===429?'Espera un minuto antes de volver a preguntar.':'La consulta no está disponible. Puedes usar Órdenes y ayuda.');
         const {data}=await response.json();
-        if(mode.value==='consulta'){previousTopic=data.tema;reference=data.referencia;}
+        if(mode.value==='consulta'&&history===topicHistory){
+          previousTopic=data.tema;reference=data.referencia;
+          topicHistory=[...history,data.tema].slice(-6);
+        }
         pending.remove();
         const item=append(data.texto),source=document.createElement('small');
         source.textContent=data.origen==='gemini'?'Consulta interpretada con Gemini':'Respondió la guía local';

@@ -72,6 +72,12 @@ module.exports = {
     }
     return {items:await publicProducts(rows.map(row=>row.id),now,tax),aproximadas};
   },
+  async variants(product,variant){
+    if(!product.principioActivo)return [];
+    const rows=await db.$queryRaw`SELECT "id" FROM "Producto" WHERE ${search.variantWhere(product.principioActivo,variant)} ORDER BY "nombre","id" LIMIT 3`;
+    const now=new Date();
+    return rows.length?publicProducts(rows.map(row=>row.id),now,await fiscal.current(db,now)):[];
+  },
   async filters(){
     const [labs,presentations,categories]=await db.$transaction([db.producto.groupBy({by:['laboratorio'],where:{activo:true,laboratorio:{not:null}}}),db.producto.groupBy({by:['presentacion'],where:{activo:true,presentacion:{not:null}}}),db.producto.groupBy({by:['categoria'],where:{activo:true},_count:{_all:true}})]);
     const values=(rows,field)=>[...new Set(rows.map(row=>row[field].trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));

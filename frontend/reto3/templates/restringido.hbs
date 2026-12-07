@@ -1,0 +1,6 @@
+<section class="access-card">
+  <h1>Acceso restringido</h1>
+  <p>La gestión de proveedores requiere una cuenta administrativa.</p>
+  {{#if this.error}}<p role="alert">{{this.error}}</p>{{/if}}
+  <div class="actions"><a href="/cuenta.html">Mi cuenta</a><button type="button" disabled={{this.busy}} {{on "click" this.logout}}>Cerrar sesión</button></div>
+</section>

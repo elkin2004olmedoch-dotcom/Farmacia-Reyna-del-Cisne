@@ -1,6 +1,31 @@
 const {test,expect}=require('./browser-fixture.cjs');
 const AxeBuilder=require('@axe-core/playwright').default;
 const {randomUUID}=require('node:crypto');
+test('Goti consulta el catálogo desde la mascota y olvida el contexto al cambiar de modo',async({page})=>{
+ await page.goto('/catalogo.html');
+ const pet=page.locator('farmacia-mascota');
+ await pet.locator('#launcher').click();
+ const mode=pet.getByRole('combobox',{name:'Modo'});
+ await mode.selectOption('consulta');
+ const ask=async text=>{
+   const response=page.waitForResponse(r=>r.url().endsWith('/api/goti/consulta'));
+   await pet.locator('#input').fill(text);
+   await pet.getByRole('button',{name:'Enviar consulta'}).click();
+   const result=await response;
+   expect(result.status()).toBe(200);
+   const {data}=await result.json();
+   await expect(pet.locator('#messages')).toContainText(data.texto);
+   return result.request().postDataJSON();
+ };
+ expect((await ask('¿Cuál es el horario?')).historial).toEqual([]);
+ expect((await ask('¿Y el domingo?')).historial).toEqual(['horario']);
+ await mode.selectOption('local');
+ await mode.selectOption('consulta');
+ expect((await ask('¿Tienen Eucerin Photoaging?')).historial).toEqual([]);
+ expect((await ask('¿cuánto vale?')).referencia).toBe('solar');
+ expect((await ask('¿tienen de 500?')).referencia).toBe('solar');
+ await expect(pet.locator('#messages')).toContainText('¿Qué unidad acompaña a 500');
+});
 async function fixture(page){await page.goto('/cuenta.html');await page.locator('#login-email').fill('admin-browser@example.ec');await page.locator('#login-password').fill('AdminBrowser2026!');await page.locator('#login-form button[type=submit]').click();await expect(page).toHaveURL(/admin.html$/);const headers={Origin:'http://localhost:3300','X-Farmacia-Web':'1'};const r=await page.request.post('/api/productos',{headers,data:{nombre:'Gel conversación '+randomUUID().slice(0,8),precio:8,stock:15,categoria:'cuidado',descripcion:'Producto sintético para comprobar confirmaciones.',imagen:'assets/images/producto-vitaminas.jpg',alt:'Gel sintético',tipoProducto:'cuidado',ivaCategoria:'general'}});expect(r.status()).toBe(201);return {product:(await r.json()).data,headers};}
 async function send(pet,text){await pet.locator('#input').fill(text);await pet.locator('#form button[type=submit]').click();}
 test('zonas: selecciona la cobertura y confirma la tarifa antes de guardarla',async({page})=>{

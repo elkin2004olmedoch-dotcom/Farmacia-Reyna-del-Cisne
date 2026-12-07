@@ -2,34 +2,49 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {createConsultation}=require('../../backend/controllers/consulta-goti.cjs');
 const run=(consult,pregunta,extra={})=>consult({body:{pregunta,...extra}},{json:({data})=>data});
-const generated=plan=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(plan)}]}}]});
+const generated=plan=>({status:'completed',output_text:JSON.stringify(plan)});
+const item={id:'p1',nombre:'Producto A',principioActivo:'Paracetamol',presentacion:'Caja',precio:1.4,stock:2,requiereReceta:false,proveedorId:'privado'};
+const withKey=options=>createConsultation({key:'test',products:async()=>({items:[]}),...options});
 
 test('interpreta dos temas coloquiales y solo devuelve información propia',async()=>{
-  const consult=createConsultation({key:'test',fetcher:async(url,options)=>{
-    assert.equal(new URL(url).hostname,'generativelanguage.googleapis.com');
-    assert.equal(options.headers['x-goog-api-key'],'test');
-    assert.deepEqual(Object.keys(options.headers).sort(),['Content-Type','x-goog-api-key']);
-    const payload=JSON.parse(options.body);
-    assert.deepEqual(JSON.parse(payload.contents[0].parts[0].text),{pregunta:'ñaño, ¿hasta qué hora atienden y hacen envíos?',temaAnterior:null});
+  const consult=withKey({generate:async request=>{
+    assert.equal(request.model,'gemini-3.5-flash-lite');
+    assert.match(request.system_instruction,/Ecuador/);
     return generated({temas:['horario','entrega'],texto:'Dato inventado'});
   }});
   const reply=await run(consult,'ñaño, ¿hasta qué hora atienden y hacen envíos?');
   assert.equal(reply.origen,'gemini');assert.match(reply.texto,/19:00/);assert.match(reply.texto,/dirección/);assert.doesNotMatch(reply.texto,/inventado/);
 });
-test('consulta el precio público actual y conserva la restricción al repreguntar',async()=>{
-  const item={id:'p1',nombre:'Gel',stock:2,precio:1.4};
-  const consult=createConsultation({key:'',products:async q=>{assert.equal(q,'gel');return {items:[item]};},findProduct:async id=>{assert.equal(id,item.id);return {...item,soloConsulta:true};}});
-  const first=await run(consult,'bro, ¿a cómo sale el gel?');
-  assert.match(first.texto,/1\.40/);assert.equal(first.referencia,'p1');
-  const next=await run(consult,'¿Y ahora?',{temaAnterior:first.tema,referencia:first.referencia});
-  assert.match(next.texto,/Consulta precio/);assert.doesNotMatch(next.texto,/1\.40/);
+test('recupera el catálogo antes de Gemini, limita contexto y muestra datos actuales',async()=>{
+  let lookedUp=false;
+  const consult=withKey({products:async q=>{assert.equal(q,'paracetamol');lookedUp=true;return {items:[item]};},generate:async request=>{
+    assert.ok(lookedUp);
+    const context=JSON.parse(request.input);
+    assert.equal(context.historial.length,6);
+    assert.deepEqual(context.inventario[0],{nombre:item.nombre,principioActivo:'Paracetamol',presentacion:'Caja',precio:1.4,stock:2,requiereReceta:false,restriccion:''});
+    return generated({temas:['producto']});
+  }});
+  const result=await run(consult,'¿Tienen parasetamol?',{historial:Array(8).fill('catalogo')});
+  assert.equal(result.origen,'gemini');assert.match(result.texto,/Paracetamol/);assert.match(result.texto,/Caja/);assert.match(result.texto,/1\.40/);assert.match(result.texto,/2 unidades/);
 });
-test('datos sensibles y preguntas clínicas reconocidas se resuelven antes de llamar a Google',async()=>{
-  let calls=0;const consult=createConsultation({key:'test',fetcher:async()=>{calls++;}});
-  for(const question of ['mi correo es a@example.ec','mi cédula es 1234567890','¿qué dosis tomo?'])assert.equal((await run(consult,question)).origen,'local');
+test('una repregunta relee la ficha y conserva las restricciones superpuestas',async()=>{
+  const consult=createConsultation({key:'',products:async()=>({items:[item]}),findProduct:async id=>{assert.equal(id,item.id);return {...item,soloConsulta:true,requiereReceta:true};}});
+  const first=await run(consult,'bro, ¿a cómo sale el gel?');
+  const next=await run(consult,'¿Y ahora?',{temaAnterior:first.tema,referencia:first.referencia});
+  assert.match(next.texto,/Consulta precio/);assert.match(next.texto,/receta/i);assert.doesNotMatch(next.texto,/1\.40/);
+});
+test('consultas sensibles, ajenas y clínicas reciben orientación local',async()=>{
+  let calls=0;const consult=withKey({generate:()=>{calls++;}});
+  for(const question of ['mi correo es a@example.ec','mi cédula es 1234567890','¿qué dosis tomo?','cuéntame un chiste','¿qué antibiótico me tomo?','tengo dolor de pecho']){
+    assert.equal((await run(consult,question)).origen,'local');
+  }
+  assert.match((await run(consult,'¿qué antibiótico me tomo?')).texto,/receta/i);
+  assert.match((await run(consult,'¿qué dosis de amoxisilina tomo?')).texto,/receta/i);
+  assert.match((await run(consult,'tengo dolor de pecho')).texto,/urgenc|emergenc/i);
+  for(const question of ['pastilla pal dolor de cabeza','algo pa la gripe'])assert.match((await run(consult,question)).texto,/farmacéutico/);
   assert.equal(calls,0);
 });
-test('saluda, responde a un agradecimiento y recuerda el horario en una repregunta',async()=>{
+test('saludos y horarios siguen disponibles sin Gemini',async()=>{
   const consult=createConsultation({key:''});
   assert.match((await run(consult,'¡Buenas tardes, Goti!')).texto,/Hola/);
   const first=await run(consult,'¿Atienden y hacen entregas a domicilio?');
@@ -38,16 +53,83 @@ test('saluda, responde a un agradecimiento y recuerda el horario en una repregun
   assert.match(thanks.texto,/Con gusto/);
   assert.match((await run(consult,'¿Y el domingo?',{temaAnterior:thanks.tema})).texto,/domingo queda fuera/);
 });
-test('cuota, red y respuestas no admitidas recuperan la ayuda local',async()=>{
-  for(const fetcher of [()=>generated({temas:['update-product']}),()=>new Response(null,{status:429}),()=>Promise.reject(Error('offline'))]){
-    const reply=await run(createConsultation({key:'test',fetcher}),'¿Hacen envíos a domicilio?');
-    assert.equal(reply.origen,'local');assert.match(reply.texto,/cobertura/);
+test('las coincidencias por descripción y los artículos restringidos no se ofrecen para un síntoma',async()=>{
+  const consult=createConsultation({key:'',products:async()=>({items:[item,{...item,nombre:'Otro',principioActivo:null},{...item,nombre:'Restringido',controlado:true}]})});
+  const result=await run(consult,'una pastilla pal dolor de cabeza');
+  assert.match(result.texto,/Producto A/);assert.doesNotMatch(result.texto,/Otro|Restringido/);
+});
+test('un término inventado por el modelo no dispara búsquedas ni aparece en la respuesta',async()=>{
+  const queries=[];
+  const consult=withKey({products:async q=>{queries.push(q);return {items:[]};},generate:()=>generated({temas:['producto'],producto:'inventado'})});
+  const result=await run(consult,'¿Cuánto cuesta el gel?');
+  assert.deepEqual(queries,['gel']);assert.doesNotMatch(result.texto,/inventado/);
+});
+test('429 usa la guía local y evita volver a gastar cuota durante la espera',async()=>{
+  let calls=0;const consult=withKey({generate:()=>{calls++;throw Object.assign(Error(),{status:429});}});
+  for(let i=0;i<2;i++){const reply=await run(consult,'¿Hacen envíos a domicilio?');assert.equal(reply.origen,'local');assert.match(reply.texto,/cobertura/);assert.match(reply.texto,/ocupad|saturad/i);}
+  assert.equal(calls,1);
+});
+test('el SDK oficial genera la petición REST de Gemini y reconoce un error HTTP 429',async t=>{
+  const statuses=[200,429];
+  const transport=t.mock.method(globalThis,'fetch',async(input,init)=>{
+    const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+    assert.equal(url.hostname,'generativelanguage.googleapis.com');
+    assert.match(url.pathname,/\/interactions$/);
+    const status=statuses.shift();
+    if(status===429)return Response.json({error:{code:429,status:'RESOURCE_EXHAUSTED',message:'quota'}},{status});
+    const payload=await input.clone().json();
+    assert.equal(payload.model,'gemini-3.5-flash-lite');
+    assert.equal(payload.store,false);
+    assert.equal(payload.response_format.mime_type,'application/json');
+    assert.equal(payload.response_format.schema.type,'object');
+    assert.ok(payload.system_instruction.length);
+    return Response.json({status:'completed',steps:[
+      {type:'thought',content:[{type:'text',text:'Texto interno que debe omitirse'}]},
+      {type:'model_output',content:[{type:'text',text:JSON.stringify({temas:['ubicacion']})}]}
+    ]});
+  });
+  const consult=withKey({});
+  assert.equal((await run(consult,'¿Dónde quedan?')).origen,'gemini');
+  assert.match((await run(consult,'¿Dónde quedan?')).texto,/ocupado/);
+  assert.match((await run(consult,'¿Dónde quedan?')).texto,/Puerto Quito/);
+  assert.equal(transport.mock.callCount(),2);
+});
+test('respeta GEMINI_MODEL de Render al crear el controlador',async()=>{
+  const prior=process.env.GEMINI_MODEL;
+  try{
+    process.env.GEMINI_MODEL='modelo-del-entorno';
+    const consult=withKey({generate:req=>{assert.equal(req.model,'modelo-del-entorno');return generated({temas:['horario']});}});
+    assert.equal((await run(consult,'horario')).origen,'gemini');
+  }finally{if(prior===undefined)delete process.env.GEMINI_MODEL;else process.env.GEMINI_MODEL=prior;}
+});
+test('normaliza nombres fonéticos de Ecuador sin alterar la concentración',async()=>{
+  for(const [typed,expected] of Object.entries({parasetamol:'paracetamol',ivoprofeno:'ibuprofeno',ibuprofeno:'ibuprofeno',amoxisilina:'amoxicilina',loratadina:'loratadina',omeprasol:'omeprazol'})){
+    const consult=createConsultation({key:'',products:async q=>{assert.equal(q,expected+' 500 mg');return {items:[item]};}});
+    assert.equal((await run(consult,'¿Tienen '+typed+' 500 mg?')).referencia,item.id);
   }
 });
-test('rechaza contenido arbitrario en el contrato y no busca términos generados fuera de la pregunta',async()=>{
-  const consult=createConsultation({key:'test',fetcher:()=>generated({temas:['producto'],producto:'inventado'}),products:()=>assert.fail('consulta inesperada')});
-  for(const [q,extra] of [['x'.repeat(301),{}],['hola',{rol:'admin'}],['hola',{temaAnterior:'inventado'}],['hola',{referencia:42}]]){
-    await assert.rejects(run(consult,q,extra),{code:'INVALID_QUESTION'});
+test('reconoce expresiones de síntomas sin enviar información clínica al proveedor',async()=>{
+  const consult=withKey({generate:()=>assert.fail('consulta externa inesperada')});
+  for(const [phrase,reply] of [['algo pal dolor de panza',/abdom|barriga/i],['algo pal dolor de barriga',/abdom|barriga/i],['pastilla pa la gripe',/gripe/i],['pastilla pa la resfrío',/resfrío|gripe/i],['algo pal chuchaqui',/chuchaqui|resaca/i],['crema pa quemaduras',/quemadura/i],['jarabe pa la tos seca',/tos seca/i]]){
+    const result=await run(consult,phrase);
+    assert.equal(result.origen,'local');assert.equal(result.tema,'salud');assert.match(result.texto,reply);assert.match(result.texto,/farmacéutico/i);
   }
-  assert.match((await run(consult,'¿Cuánto cuesta el gel?')).texto,/nombre del producto/);
+});
+test('resuelve precio, receta, jarabe y cantidad sin perder la referencia ni adivinar unidades',async()=>{
+  const base={...item,requiereReceta:true},context={temaAnterior:'producto',referencia:item.id};
+  const syrup={...base,id:'p2',nombre:'Presentación B',presentacion:'Jarabe'};
+  const consult=withKey({findProduct:async id=>{assert.equal(id,item.id);return base;},variants:async()=>[syrup],generate:()=>generated({temas:['otro']})});
+  for(const [phrase,pattern] of [['¿cuánto vale?',/\$1\.40/],['¿necesito receta?',/requiere receta/i],['¿tienen de 500?',/unidad|mg o ml/i]]){
+    const result=await run(consult,phrase,context);assert.match(result.texto,pattern);assert.equal(result.referencia,item.id);
+  }
+  assert.equal((await run(consult,'¿hay en jarabe?',context)).referencia,syrup.id);
+  assert.match((await run(consult,'¿hay en jarabe?',{temaAnterior:'producto'})).texto,/nombre|producto|referencia/i);
+});
+test('rechaza un historial manipulado y recupera la guía ante respuestas inválidas',async()=>{
+  for(const generate of [()=>generated({temas:['update-product']}),()=>({status:'incomplete',output_text:'{}'}),()=>Promise.reject(Error('offline'))]){
+    const consult=withKey({generate});
+    for(const [q,extra] of [['x'.repeat(301),{}],['hola',{rol:'admin'}],['hola',{temaAnterior:'inventado'}],['hola',{referencia:42}],['hola',{historial:['secreto@example.com']}]])
+      await assert.rejects(run(consult,q,extra),{code:'INVALID_QUESTION'});
+    assert.match((await run(consult,'¿Hacen envíos a domicilio?')).texto,/cobertura/);
+  }
 });

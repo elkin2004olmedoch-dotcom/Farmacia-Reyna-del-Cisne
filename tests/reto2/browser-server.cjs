@@ -5,7 +5,8 @@ const {execFileSync}=require('node:child_process');
 const {randomBytes}=require('node:crypto');
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'farmacia-browser-'));
 process.env.DATABASE_URL='file:'+path.join(directory,'browser.db').replaceAll('\\','/');
-process.env.NODE_ENV='test';process.env.CORS_ORIGIN='http://localhost:3300';process.env.PORT='3300';
+const port=Number(process.argv[2] || 3300);
+process.env.NODE_ENV='test';process.env.CORS_ORIGIN='http://localhost:'+port;process.env.PORT=String(port);
 // Keep the local journey isolated even when the shell has commercial settings.
 process.env.EMAIL_VERIFICATION_ENABLED='false';process.env.CUSTOMER_REGISTRATION_REQUIRE_EMAIL='false';process.env.PAYPHONE_ENABLED='false';
 process.env.UPLOAD_DIR=path.join(directory,'uploads');
@@ -29,7 +30,7 @@ app.post('/_test/reset',async(req,res)=>{
   runtime=createApp(settings);res.sendStatus(204);
 });
 app.use((req,res,next)=>runtime(req,res,next));
-const server=app.listen(3300,'127.0.0.1');
+const server=app.listen(port,'127.0.0.1');
 for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>server.close(async()=>{
   await require('../../backend/models/db.cjs').$disconnect();
   if(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep+'farmacia-browser-'))fs.rmSync(directory,{recursive:true,force:true});

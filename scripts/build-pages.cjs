@@ -42,7 +42,7 @@ function buildPages({output=defaultOutput,apiOrigin=process.env.PUBLIC_API_ORIGI
     if(size>25*1024*1024 || ++files>20000)throw new Error('El artefacto supera los límites estáticos de Pages Free.');
     const target=path.join(output,relative);fs.mkdirSync(path.dirname(target),{recursive:true});fs.writeFileSync(target,content);bytes+=size;maxFileBytes=Math.max(maxFileBytes,size);
   };
-  const pages=['index.html','catalogo.html','producto.html','comparar.html','cuenta.html','confirmar-correo.html','recuperar-cuenta.html','checkout.html','pedidos.html','admin.html','ayuda.html','entregas.html','seguimiento.html','pagos.html'];
+  const pages=['index.html','catalogo.html','producto.html','comparar.html','cuenta.html','confirmar-correo.html','recuperar-cuenta.html','checkout.html','pedidos.html','admin.html','ayuda.html','entregas.html','seguimiento.html','pagos.html','reto3.html'];
   for(const file of pages)write(file,read(file));
   write('app-worker.js',read('app-worker.js'));
   function copy(directory){
@@ -51,7 +51,7 @@ function buildPages({output=defaultOutput,apiOrigin=process.env.PUBLIC_API_ORIGI
       const relative=directory+'/'+entry.name;
       if(entry.isDirectory()){copy(relative);continue;}
       const allowed=directory.startsWith('assets')
-        ? /\.(?:css|js|png|jpg|jpeg|webp|svg|ttf|woff2?)$/.test(entry.name) || relative==='assets/mascotas/sprites/manifest.json' || relative==='assets/vendor/leaflet/LICENSE.txt'
+        ? /\.(?:css|js|png|jpg|jpeg|webp|svg|ttf|woff2?)$/.test(entry.name) || relative==='assets/mascotas/sprites/manifest.json' || ['assets/vendor/leaflet/LICENSE.txt','assets/reto3/LICENSE.txt'].includes(relative)
         : /\.m?js$/.test(entry.name);
       if(allowed)write(relative,read(relative));
     }

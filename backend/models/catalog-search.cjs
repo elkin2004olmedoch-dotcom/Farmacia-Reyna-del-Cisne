@@ -1,6 +1,8 @@
 const {Prisma}=require('./prisma-client.cjs');
 const postgresql=/^postgres(?:ql)?:\/\//i.test(process.env.DATABASE_URL || '');
 const normalize=value=>String(value || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+const spellings={parasetamol:'paracetamol',ivoprofeno:'ibuprofeno',amoxisilina:'amoxicilina',omeprasol:'omeprazol'};
+const normalizeMedicineQuery=value=>normalize(value).replace(/\b(?:parasetamol|ivoprofeno|amoxisilina|omeprasol)\b/g,word=>spellings[word]);
 const accents='áéíóúüñÁÉÍÓÚÜÑ';
 function folded(expression){
   // Both providers use the same Spanish folding, without requiring extensions.
@@ -9,7 +11,7 @@ function folded(expression){
   return Prisma.sql`lower(${expression})`;
 }
 const metadata={laboratorio:Prisma.sql`coalesce("laboratorio",'')`,presentacion:Prisma.sql`coalesce("presentacion",'')`};
-const searchable=folded(Prisma.sql`"nombre" || ' ' || "descripcion" || ' ' || coalesce("laboratorio",'') || ' ' || coalesce("principioActivo",'') || ' ' || coalesce("presentacion",'') || ' ' || coalesce("codigoInterno",'') || ' ' || coalesce("codigoBarras",'')`);
+const searchable=folded(Prisma.sql`"nombre" || ' ' || "descripcion" || ' ' || coalesce("laboratorio",'') || ' ' || coalesce("principioActivo",'') || ' ' || coalesce("concentracion",'') || ' ' || coalesce("presentacion",'') || ' ' || coalesce("codigoInterno",'') || ' ' || coalesce("codigoBarras",'')`);
 function contains(expression,word){
   const literal=word.replace(/[\\%_]/g,'\\$&');
   return Prisma.sql`${expression} LIKE ${'%'+literal+'%'} ESCAPE ${'\\'}`;
@@ -38,4 +40,10 @@ function candidatePrefix(query){
   const prefix=query.slice(0,2);
   return Prisma.sql`(${words} LIKE ${prefix+'%'} OR ${words} LIKE ${'% '+prefix+'%'})`;
 }
-module.exports={where,normalize,nearWord,candidatePrefix,nameContains};
+function variantWhere(ingredient,{form,strength}){
+  const sameIngredient=Prisma.sql`${folded(Prisma.sql`trim("principioActivo")`)} = ${normalize(ingredient)}`;
+  const variant=form?contains(folded(metadata.presentacion),form):
+    Prisma.sql`replace(lower("concentracion"),' ','') = ${strength.replace(/\s/g,'')}`;
+  return Prisma.sql`"activo" = ${true} AND ${sameIngredient} AND ${variant}`;
+}
+module.exports={where,normalize,normalizeMedicineQuery,variantWhere,nearWord,candidatePrefix,nameContains};

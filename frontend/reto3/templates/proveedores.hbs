@@ -1,0 +1,35 @@
+<div class="heading"><h1>Proveedores</h1><button type="button" disabled={{this.busy}} {{on "click" this.logout}}>Cerrar sesión</button></div>
+{{#if this.notice}}<p role="status" class="notice">{{this.notice}}</p>
+{{else if this.busy}}<p role="status">Procesando…</p>{{/if}}
+{{#if this.error}}<p role="alert" class="error">{{this.error}}</p>{{/if}}
+{{#if this.conflict}}<button type="button" disabled={{this.busy}} {{on "click" this.retry}}>Volver al listado actualizado</button>{{/if}}
+{{#if this.editing}}
+  <SupplierForm @record={{this.record}} @active={{this.active}} @busy={{this.busy}} @save={{this.save}} @cancel={{this.close}} />
+{{else if this.deleting}}
+  <section class="card">
+    <h2>Dar de baja a {{this.deleting.nombre}}</h2>
+    <p>El proveedor quedará inactivo. Se conservará su historial de compras.</p>
+    <div class="actions"><button type="button" class="primary" disabled={{this.busy}} {{on "click" this.remove}}>Confirmar baja</button><button type="button" disabled={{this.busy}} {{on "click" this.close}}>Cancelar</button></div>
+  </section>
+{{else}}
+  {{#if this.model}}
+    <div class="heading"><p>{{this.model.total}} proveedores registrados</p><button type="button" class="primary" disabled={{this.busy}} {{on "click" this.newRecord}}>Nuevo proveedor</button></div>
+    <ul class="records row">
+      {{#each this.model.items as |item|}}
+        <li class="col-12 col-md-6"><article class="card">
+          <div class="heading"><h2>{{item.nombre}}</h2><span class="state">{{if item.activo "Activo" "Inactivo"}}</span></div>
+          <dl><dt>RUC</dt><dd>{{item.ruc}}</dd><dt>Contacto</dt><dd>{{item.email}}<br>{{item.telefono}}</dd><dt>Dirección</dt><dd>{{item.direccion}}</dd></dl>
+          <div class="actions"><button type="button" disabled={{this.busy}} {{on "click" (fn this.edit item)}}>Editar</button>{{#if item.activo}}<button type="button" disabled={{this.busy}} {{on "click" (fn this.askRemove item)}}>Dar de baja</button>{{/if}}</div>
+        </article></li>
+      {{else}}
+        <li class="col-12"><p>Todavía no hay proveedores registrados.</p></li>
+      {{/each}}
+    </ul>
+    <nav class="actions" aria-label="Páginas de proveedores">
+      {{#if this.model.previous}}<button type="button" disabled={{this.busy}} {{on "click" (fn this.load this.model.previous)}}>Anterior</button>{{/if}}
+      <span>Página {{this.model.page}} de {{this.model.pages}}</span>
+      {{#if this.model.next}}<button type="button" disabled={{this.busy}} {{on "click" (fn this.load this.model.next)}}>Siguiente</button>{{/if}}
+    </nav>
+  {{/if}}
+  {{#if this.error}}<button type="button" disabled={{this.busy}} {{on "click" this.retry}}>Actualizar listado</button>{{/if}}
+{{/if}}

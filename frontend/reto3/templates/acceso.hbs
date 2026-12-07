@@ -1,0 +1,17 @@
+<section class="access-card">
+  <h1>Acceso a proveedores</h1>
+  <p>Ingresa con tu cuenta de administración de la farmacia.</p>
+  {{#if this.error}}<p class="error" role="alert">{{this.error}}</p>{{/if}}
+  <form {{on "submit" this.enter}}>
+    <fieldset disabled={{this.busy}}>
+      {{#if this.challenge}}
+        <label>Código de verificación o recuperación <input name="code" autocomplete="one-time-code" required></label>
+        <button type="button" {{on "click" this.restart}}>Volver al ingreso</button>
+      {{else}}
+        <label>Correo o usuario <input name="email" autocomplete="username" required maxlength="254"></label>
+        <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+      {{/if}}
+      <button class="primary" type="submit">{{if this.busy "Ingresando…" "Ingresar"}}</button>
+    </fieldset>
+  </form>
+</section>

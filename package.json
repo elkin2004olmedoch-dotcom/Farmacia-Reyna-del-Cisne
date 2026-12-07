@@ -18,7 +18,10 @@
     "db:studio": "prisma studio --schema backend/prisma/schema.prisma",
     "backup": "node scripts/backup.cjs",
     "backup:restore": "node scripts/restore-backup.cjs",
-    "test": "node --test --test-concurrency=1 tests/*.test.cjs tests/reto2/*.test.cjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.cjs tests/reto2/*.test.cjs tests/reto3/*.test.cjs",
+    "test:reto3": "node --test tests/reto3/*.test.cjs && playwright test --config tests/reto3/playwright.config.cjs",
+    "lint:reto3": "eslint --config frontend/reto3/eslint.config.cjs frontend/reto3",
+    "build:reto3": "node frontend/reto3/build.cjs",
     "test:reto1": "node --test tests/*.test.cjs",
     "test:browser": "playwright test --config tests/reto2/playwright.config.cjs",
     "test:journey": "playwright test --config tests/reto2/role-journey.config.cjs",
@@ -29,6 +32,7 @@
     "build:pages": "node scripts/build-pages.cjs"
   },
   "dependencies": {
+    "@google/genai": "3.6.1",
     "@prisma/client": "6.19.3",
     "@xmldom/xmldom": "0.9.12",
     "bcrypt": "6.0.0",
@@ -45,11 +49,18 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
+    "@eslint/js": "10.0.1",
     "@playwright/test": "1.64.0",
+    "ember-source": "6.12.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
     "prisma": "6.19.3",
     "supertest": "7.3.1"
   },
   "overrides": {
+    "can-symlink": {
+      "tmp": "0.2.7"
+    },
     "deepmerge-ts": "8.0.0",
     "@prisma/config": {
       "effect": "3.22.1"
