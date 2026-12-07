@@ -4,10 +4,13 @@
 
 | Enlace | Qué puedes ver |
 | --- | --- |
+| [Reto 1 · tienda estática](https://farmacia-reina-del-cisne-aula.onrender.com/reto1/index.html) | Portada original, catálogo JSON y carrito guardado en el navegador. |
 | [Abrir la farmacia del aula](https://farmacia-reina-del-cisne-aula.onrender.com/index.html) | Portada pública para presentar el catálogo, comprar e iniciar sesión como cliente o administrador. |
 | [Buscar productos en administración](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=productos) | Busca por nombre en todo el catálogo. Requiere acceso administrativo. |
-| [Compras por lote](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=lotes) | Elige el producto y el proveedor para consultar el costo y registrar la entrada. |
+| [Compras por lote](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=lotes) | Selecciona el proveedor y la fecha, añade los productos recibidos, revisa sus costos y confirma la compra. |
 | [Kárdex del aula](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex) | Entradas, salidas y saldo por referencia interna, lote del fabricante o producto. Desde Compras por lote puedes abrir la referencia directamente. Requiere acceso administrativo. |
+| [Logs de administración](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=auditoria) | Historial paginado con fecha de Ecuador, operación, administrador y resultado. |
+| [Reto 3 · proveedores en Ember](https://farmacia-reina-del-cisne-aula.onrender.com/reto3.html#/proveedores) | Acceso por rol, alta, edición y baja lógica de proveedores. |
 | [Frontend · frontend/](./frontend/) | Plantillas de las pantallas y generador del sitio. |
 | [Código del navegador · src/](./src/) | HTML publicado, estilos, modelos, vistas y controladores del cliente. |
 | [Código del backend · backend/](./backend/) | Servidor Express, rutas de la API, permisos y acceso a la base de datos. |
@@ -17,6 +20,13 @@
 Tienda y gestión farmacéutica con sede en Puerto Quito y cobertura configurable en Ecuador: catálogo, carrito, pedidos, administración y reparto. Conserva la identidad crema/vino, el logo y una mascota animada compartida por clientes y administración.
 
 La cobertura nacional comienza con envío gratuito; Puerto Quito conserva su tarifa local. Si no se localiza el destino, el checkout selecciona retiro y exige confirmar nuevamente. La ventana de tarjetas valida datos sintéticos sin efectuar cobros. [Pagos y cobertura nacional](docs/PAGOS-Y-COBERTURA-NACIONAL.md).
+
+## Cómo presentar los tres retos
+
+1. Abre el Reto 1, agrega un producto al carrito y recarga. El sitio histórico conserva `index.html`, `assets/`, `data/` y `js/` en la raíz. Para ejecutarlo localmente, usa `node scripts/serve.cjs`.
+2. En el Reto 2 sigue el [recorrido cliente y administrador](docs/DEFENSA-RETO-2.md). En una compra al proveedor, una cabecera identifica proveedor, fecha y comprobante. Cada línea guarda producto, cantidad y costo unitario. El servidor calcula sus importes en centavos y guarda la compra, lotes, existencias y movimientos en una transacción. Busca la referencia interna en el kárdex para comprobar las unidades. En Logs identifica quién registró la operación. Las [diez auditorías](docs/AUDITORIAS-RETO-2.md) y la [protección de tablas](docs/PROTECCION-DE-TABLAS.md) explican cómo comprobarlo.
+3. En el Reto 3 ingresa al módulo Ember y registra un proveedor con datos de aula. Edita su nombre, recarga y dale de baja. La baja conserva la relación con las compras anteriores. El formulario, listado y navegación viven en `frontend/reto3/`. La API Express y Prisma es la misma que usa el panel MVC. Un cliente autenticado carece de permiso para administrar proveedores.
+4. Para reproducir la verificación sobre datos temporales, usa `npm run test:reto1`, `npm test`, `npm run test:browser`, `npm run lint:reto3` y `npm run test:reto3`. Construye las pantallas con `npm run build:frontend` después de instalar las dependencias con `npm ci --include=dev`.
 
 ## Abrir la tienda principal
 
@@ -84,6 +94,12 @@ En la tienda, escribe **buscar productos** o **buscar Gel** para elegir producto
 
 Los cambios confirmados usan las mismas APIs que los formularios. La tienda visible recibe avisos del catálogo mediante una conexión compartida de eventos y conserva la recuperación por foco y las consultas periódicas. Los editores abiertos conservan su contenido. El modo Órdenes y ayuda procesa las acciones en la farmacia. El modo voluntario **Preguntar con Gemini** envía la pregunta general al backend para interpretar su tema en español. La farmacia responde con sus datos públicos y el catálogo vigente. Evita incluir datos personales o clínicos. Configura GEMINI_API_KEY en Render y, opcionalmente, GEMINI_MODEL. Si el proveedor falla, se usa la ayuda local.
 
+**Ejemplo de consulta de inventario con Goti**. Envía `{"pregunta":"¿Tienen parasetamol?"}` a `POST /api/goti/consulta` con `Content-Type: application/json`. El controlador normaliza la consulta y llama a `productos.suggestions({q:"paracetamol"})`. Prisma recupera las referencias activas y aplica el mismo cálculo de promociones y stock vendible que el catálogo. El SDK recibe hasta tres fichas públicas y los temas de las últimas seis consultas. La respuesta incluye `texto`, `tema`, `origen` y, cuando hay una coincidencia única, `referencia`. Una repregunta como «¿Y la presentación?» con esa referencia y `temaAnterior: "producto"` vuelve a leer la ficha.
+
+El modelo predeterminado es `gemini-3.5-flash-lite`. Ante un 429, Goti usa la información local y espera un minuto antes de volver a consultar a Google. El acceso al modelo y la cuota dependen del proyecto de Google. [Controlador Express](backend/controllers/consulta-goti.cjs) · [SDK e instrucciones de Goti](backend/controllers/goti-gemini.cjs) · [Disponibilidad del modelo](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite).
+
+En Render, guarda `GEMINI_API_KEY` como secreto del backend. Puedes fijar `GEMINI_MODEL=gemini-3.5-flash-lite` o cambiar su valor al configurar el servicio. Goti usa la API Interactions con salida JSON y `store: false`. Preguntas como «¿necesito receta?» se resuelven leyendo la ficha vigente. «¿Hay en jarabe?» consulta las presentaciones del mismo principio activo. Ante «¿tienen de 500?» pide la unidad del envase antes de buscar por concentración.
+
 ## Desarrollo y pruebas
 
 Requiere Node.js 22.13 o posterior compatible y las versiones fijadas en package-lock.json. Para probar una extracción NUEVA del proyecto, sin .env ni base existente:
@@ -109,6 +125,8 @@ Los workflows de verificación se ejecutan manualmente desde Actions. No hay com
 La web usa sesiones persistentes revocables, renovación rotatoria, cookies HttpOnly y defensa CSRF. La API se solicita desde el mismo dominio con un proxy fijo de Pages al backend existente. **¿Olvidaste tu contraseña?** envía un enlace de un solo uso y cierra sesiones al cambiar la clave. [Sesiones y recuperación](docs/SESIONES-Y-RECUPERACION.md).
 
 Antes de la migración 019, `setup:production` puede exigir un respaldo lógico de PostgreSQL cifrado con AES-256-GCM en un bucket privado separado. Comprueba su descarga e integridad antes de migrar y detiene el despliegue si falla. La clave permanece en variables privadas; no es un servicio de copias periódicas. [Alcance y recuperación del respaldo](docs/RESPALDO-POSTGRES.md).
+
+La guía de [protección de todas las tablas](docs/PROTECCION-DE-TABLAS.md) explica cómo comprobar los permisos efectivos de PostgreSQL, el cifrado en Supabase y los volúmenes de SQLite, sus temporales y sus respaldos locales.
 
 No se incluyen claves, contraseñas de acceso, certificados, respaldos ni capturas con sesiones. .env, .publish/ y las salidas de pruebas están excluidos de Git. La administración exige autorización en la API, también cuando una URL se escribe directamente.
 

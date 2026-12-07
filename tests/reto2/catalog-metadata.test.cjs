@@ -36,6 +36,6 @@ test('seed conserva metadatos en una base nueva y respeta cambios posteriores de
     const preserved=await db.producto.findUnique({where:{id:'solar'}});assert.equal(preserved.laboratorio,'Empresa editada por la farmacia');assert.equal(preserved.presentacion,'Presentación editada por la farmacia');assert.equal(preserved.stock,7);
   }finally{
     if(db)await db.$disconnect();for(const key of Object.keys(process.env))if(!(key in previous))delete process.env[key];Object.assign(process.env,previous);
-    assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep+'farmacia-catalog-metadata-'));fs.rmSync(directory,{recursive:true,force:true});
+    assert.ok(path.resolve(directory).startsWith(path.resolve(os.tmpdir())+path.sep+'farmacia-catalog-metadata-'));fs.rmSync(directory,{recursive:true,force:true,maxRetries:8,retryDelay:100});
   }
 });

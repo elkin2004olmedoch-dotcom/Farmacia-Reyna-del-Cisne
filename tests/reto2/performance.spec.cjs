@@ -30,7 +30,7 @@ for(const screen of [{path:'checkout.html',module:'checkout',control:'#checkout-
     await page.locator(screen.control).focus();await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/cuenta.html\?next=checkout.html/);
   }else{
-    await page.locator('#login-email').fill('correo-invalido');
+    await page.locator('#login-email').fill('correo@');
     await page.locator(screen.control).click();
     await expect(page.locator('#login-email')).toHaveAttribute('aria-invalid','true');
     expect(new URL(page.url()).search).toBe('');

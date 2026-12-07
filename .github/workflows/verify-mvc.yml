@@ -52,22 +52,51 @@ jobs:
           export PHARMACY_TEST_POSTGRES_META="$RUNNER_TEMP/farmacia-postgres-ci.json"
           echo "PHARMACY_TEST_POSTGRES_META=$PHARMACY_TEST_POSTGRES_META" >> "$GITHUB_ENV"
           node -e 'require("node:fs").writeFileSync(process.env.PHARMACY_TEST_POSTGRES_META,JSON.stringify({url:process.env.PHARMACY_TEST_DATABASE_URL,port:5432}))'
-      - name: Node con SQLite y PostgreSQL, sin omisiones
+      - name: Identificar la protección de tmpfs del runner Linux
         run: |
-          node --test --test-concurrency=1 --test-reporter=tap tests/reto2/*.test.cjs | tee ci-node.tap
+          expected=rechazar
+          for directory in /dev/shm "${TMPDIR:-/tmp}"; do
+            [[ "$(findmnt -n -o FSTYPE -T "$directory")" == tmpfs ]] || continue
+            options=$(findmnt -n -o OPTIONS -T "$directory")
+            if [[ ",$options," == *,noswap,* ]]; then expected=noswap; break; fi
+            if [[ -z "$(swapon --noheadings --show=NAME)" ]]; then expected=inactivo; break; fi
+          done
+          echo "PHARMACY_TEST_CLASSROOM_TMPFS=$expected" >> "$GITHUB_ENV"
+      - name: Node con SQLite y PostgreSQL para retos 2 y 3, sin omisiones
+        run: |
+          mapfile -d '' suite < <(find tests/reto2 tests/reto3 -maxdepth 1 -name '*.test.cjs' ! -path 'tests/reto2/package-security.test.cjs' -print0 | sort -z)
+          node --test --test-concurrency=1 --test-reporter=tap "${suite[@]}" | tee ci-node.tap
           node -e 'if(!/^# skipped 0$/m.test(require("node:fs").readFileSync("ci-node.tap","utf8")))process.exit(1)'
       - run: npm run test:reto1
+      - run: npm run lint:reto3
       - name: Sesión y propiedad GPS móvil en PostgreSQL temporal
         run: PHARMACY_MOBILE_TEST_DATABASE_URL="$PHARMACY_TEST_DATABASE_URL" node --test tests/reto2/mobile-delivery.test.cjs
-      - run: npm audit --json > ci-audit.json
+      - name: Auditar dependencias de producción
+        run: npm audit --omit=dev --audit-level=low --json > ci-audit-runtime.json
+      - name: Auditar herramientas de desarrollo y dependencias de producción
+        # El 7 de diciembre de 2026 había 18 avisos moderados en las herramientas de desarrollo de Ember.
+        run: npm audit --audit-level=high --json > ci-audit-completo.json
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: mvc-node-failure
           path: |
             ci-node.tap
-            ci-audit.json
+            ci-audit-*.json
           retention-days: 3
+
+  zip-windows:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v7.1.0
+        with: {node-version: '22'}
+      - name: Verificar el ZIP y sus exclusiones con PowerShell en Windows
+        run: |
+          node --test --test-reporter=tap tests/reto2/package-security.test.cjs | tee ci-zip.tap
+          node -e 'if(!/^# skipped 0\r?$/m.test(require("node:fs").readFileSync("ci-zip.tap","utf8")))process.exit(1)'
 
   browser:
     runs-on: ubuntu-24.04
@@ -79,7 +108,13 @@ jobs:
         with: {node-version: '22', cache: npm}
       - run: npm ci --include=dev
       - run: npm run db:generate
+      - name: Compilar la tienda y el frontend Ember
+        run: |
+          npm run build:frontend
+          git diff --exit-code -- src/reto3.html src/assets/reto3/
       - run: npx --no-install playwright install --with-deps chrome
+      - name: Navegador Ember, autenticación y CRUD de proveedores
+        run: npx --no-install playwright test --config tests/reto3/playwright.config.cjs
       - name: Navegador MVC, escritorio y móvil
         run: npm run test:browser
       - name: Pages con orígenes separados
@@ -92,4 +127,5 @@ jobs:
             test-results/*-browser-results.json
             tests/reto2/test-results/reto2-artifacts/
             tests/reto2/test-results/pages-artifacts/
+            test-results/reto3-artifacts/
           retention-days: 3

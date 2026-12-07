@@ -46,7 +46,7 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   const supplierRow=page.locator('#admin-table tbody tr').filter({hasText:supplierName});await expect(supplierRow.locator('[data-delete]')).toHaveCount(0);
   await page.goto('/admin.html?tabla=lotes');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').click();
   await expect(page.locator('#lot-form input[name="cantidad"]')).toHaveCount(1);
-  await page.locator('#lot-productoId').selectOption('solar');await page.locator('#lot-proveedorId').selectOption({label:supplierName});
+  await expect(page.locator('#lot-productoId')).toBeHidden();await page.locator('#lot-proveedorId').selectOption({label:supplierName});await page.locator('#purchase-comprobante').fill('REC-1');await page.locator('#purchase-next').click();await page.locator('#lot-productoId').selectOption('solar');
   await expect(page.locator('#lot-costoUnitario')).toHaveValue('6.40');
   await expect(page.locator('#lot-costoUnitario-help')).toContainText('Costo estimado');
   const batch='FAB-007-'+testInfo.project.name;
@@ -56,13 +56,21 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await expect(page.getByLabel('Lote del fabricante',{exact:true})).toHaveCount(0);
   await expect(page.locator('#lot-total')).toHaveText('—');
   await page.locator('#lot-cantidad').fill('3');await page.locator('#lot-costoUnitario').fill('4.25');await page.locator('#lot-vencimiento').fill('2020-01-01');await page.locator('#lot-form [type=submit]').click();await expect(page.locator('#lot-vencimiento')).toHaveAttribute('aria-invalid','true');
-  await page.locator('#lot-vencimiento').fill(new Date(Date.now()+365*86400000).toISOString().slice(0,10));const lotResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/lotes');await page.locator('#lot-form [type=submit]').click();const savedLot=await lotResponse;expect(savedLot.status()).toBe(201);const lot=(await savedLot.json()).data;await expect(page.locator('#editor-dialog')).toBeHidden();
+  const expiry=new Date(Date.now()+365*86400000).toISOString().slice(0,10);
+  await page.locator('#lot-vencimiento').fill(expiry);await page.locator('#purchase-add').click();
+  await expect(page.locator('#purchase-lines li')).toHaveCount(1);
+  const other=await page.locator('#lot-productoId option').evaluateAll(options=>options.find(option=>option.value && option.value!=='solar').value);
+  await page.locator('#lot-productoId').selectOption(other);await page.locator('#lot-vencimiento').fill(expiry);
+  await page.locator('#lot-cantidad').fill('2');await page.locator('#lot-costoUnitario').fill('0.29');
+  await page.locator('#purchase-add').click();await expect(page.locator('#purchase-lines li')).toHaveCount(2);
+  await expect(page.locator('#lot-total')).toContainText('13,33');
+  const lotResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/compras');await page.locator('#lot-form [type=submit]').click();const savedLot=await lotResponse;expect(savedLot.status()).toBe(201);const compra=(await savedLot.json()).data;expect(compra.totalCentavos).toBe(1333);expect(compra.detalles).toHaveLength(2);const [lot]=compra.detalles;await expect(page.locator('#editor-dialog')).toBeHidden();
   expect((await (await page.request.get('/api/productos/solar')).json()).data.stock).toBe(before.stock+3);
   await page.goto('/admin.html?tabla=productos&registro=solar');
   const row=page.locator('#admin-table tr').filter({has:page.locator('[data-purchase="solar"]')});
   await expect(row).toContainText(supplierName);
   await row.locator('[data-purchase]').click();
-  await expect(page.locator('#lot-productoId')).toHaveValue('solar');
+  await expect(page.locator('#lot-productoId')).toBeHidden();await page.locator('#purchase-next').click();await expect(page.locator('#lot-productoId')).toHaveValue('solar');
   await expect(page.locator('#lot-proveedorId')).toHaveValue(lot.proveedorId);
   await expect(page.locator('#lot-costoUnitario')).toHaveValue('4.25');
   await page.locator('#lot-vencimiento').fill(lot.vencimiento);
@@ -71,9 +79,9 @@ test('proveedores ecuatorianos, lotes y movimientos comparten stock con clientes
   await expect(page.locator('#lot-total')).toContainText('8,50');
   await page.locator('#lot-costoUnitario').fill('4.10');
   await expect(page.locator('#lot-total')).toContainText('8,20');
-  const purchaseResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/lotes');
+  const purchaseResponse=page.waitForResponse(res=>res.request().method()==='POST' && new URL(res.url()).pathname==='/api/admin/compras');
   await page.locator('#lot-form [type=submit]').click();
-  const secondLot=(await (await purchaseResponse).json()).data;
+  const [secondLot]=(await (await purchaseResponse).json()).data.detalles;
   expect(secondLot.loteFabricante).toBeNull();
   expect(secondLot.numero).toMatch(/^INTERNO-/);
   await expect(page.locator('#editor-dialog')).toBeHidden();
@@ -121,4 +129,21 @@ test('tarifas de IVA con vigencia de Ecuador, historial accesible y teclado en 3
   await page.goto('/admin.html?tabla=productos');await expect(page.locator('#admin-create')).toBeEnabled();await page.locator('#admin-create').focus();await page.keyboard.press('Space');await expect(page.locator('#editor-dialog')).toBeVisible();await page.keyboard.press('Tab');await page.keyboard.press('Shift+Tab');await expect(page.locator('#product-nombre')).toBeFocused();
   for(const width of [320,768,1920]){await page.setViewportSize({width,height:950});expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),'Editor sin desbordamiento a '+width).toBe(false);}
   await page.keyboard.press('Escape');await expect(page.locator('#admin-create')).toBeFocused();
+});
+
+test('buscar por nombre en el kárdex conserva el producto al recargar y permite abrir los logs',async({page})=>{
+  await login(page);
+  await page.goto('/admin.html?tabla=kardex');
+  const search=page.getByLabel('Buscar producto en el kárdex',{exact:true});
+  await search.fill('zz-sin-productos-zz');
+  await expect(page.locator('#kardex-resumen')).toHaveText('Sin productos con ese nombre.');
+  await search.fill('Eucerin');
+  await expect(page.locator('#kardex-producto')).toHaveValue('solar');
+  await expect(page.locator('#kardex-resumen')).toContainText('Stock actual');
+  await page.reload();
+  await expect(search).toHaveValue('Eucerin');
+  await expect(page.locator('#kardex-producto')).toHaveValue('solar');
+  await page.goto('/admin.html?tabla=auditoria');
+  await expect(page.getByRole('heading',{level:1,name:'Logs de administración'})).toBeVisible();
+  await expect(page.locator('#admin-table-choice')).toHaveValue('auditoria');
 });

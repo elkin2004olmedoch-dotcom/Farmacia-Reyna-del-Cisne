@@ -54,22 +54,67 @@ export async function adminController() {
   const batchParam=query.has('lote') && !query.has('referencia')?'lote':'referencia';
   batchType.value=batchParam==='lote'?'fabricante':'referencia';
   batchSearch.value=name==='kardex'?(query.get(batchParam)||'').slice(0,80):'';
+  const ledgerSearch=document.getElementById('kardex-buscar-producto');
+  ledgerSearch.value=name==='kardex'?(query.get('q')||'').slice(0,120):'';
   let batchTimer;
   const searchField=document.getElementById('admin-product-search');
   searchField.value=name==='productos' && !requestedRecord?(query.get('q') || '').slice(0,120):'';
   let searchTimer;
   let resourceKey=query.get('recurso') || 'productos',resources=null;
   const fullInventory=requested==='datos' && query.get('vista')==='completa';
-  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?(batchSearch.value.trim()?{[batchType.value==='fabricante'?'lote':'referencia']:batchSearch.value.trim()}:{producto:kardexId}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
+  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?(batchSearch.value.trim()?{[batchType.value==='fabricante'?'lote':'referencia']:batchSearch.value.trim()}:{producto:kardexId,...(ledgerSearch.value.trim()?{q:ledgerSearch.value.trim()}:{})}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
   const dialog=document.getElementById('editor-dialog');const forms=Object.fromEntries(Object.entries(sectionForms).map(([section,id])=>[section,document.getElementById(id)]));
   const productImage=imageController(forms.productos,'product');const promoImage=imageController(forms.promociones,'promotion');
   const stateDialog=document.getElementById('order-state-dialog');const stateForm=document.getElementById('order-state-form');let stateOrder=null;
   const billing=billingController();
+  const purchaseForm=forms.lotes,purchaseDetail=document.getElementById('purchase-detail'),purchaseNext=document.getElementById('purchase-next'),purchaseAdd=document.getElementById('purchase-add');
+  let purchaseKey,purchaseLines=[];
+  const lineCents=line=>line.cantidad*Math.round(line.costoUnitario*100);
+  const currentLine=()=>({productoId:purchaseForm.elements.productoId.value,vencimiento:purchaseForm.elements.vencimiento.value,cantidad:purchaseForm.elements.cantidad.valueAsNumber,costoUnitario:purchaseForm.elements.costoUnitario.valueAsNumber});
   function showPurchaseTotal(){
     const {cantidad,costoUnitario}=forms.lotes.elements;
     const valid=cantidad.value!=='' && costoUnitario.value!=='' && cantidad.validity.valid && costoUnitario.validity.valid;
-    document.getElementById('lot-total').textContent=valid?money(cantidad.valueAsNumber*Math.round(costoUnitario.valueAsNumber*100)):'—';
+    const subtotal=purchaseLines.reduce((total,line)=>total+lineCents(line),0);
+    document.getElementById('lot-total').textContent=valid || purchaseLines.length?money(subtotal+(valid?lineCents(currentLine()):0)):'—';
   }
+  function purchaseStep(detail){
+    const {proveedorId,fecha,comprobante}=purchaseForm.elements;
+    purchaseDetail.hidden=!detail;purchaseDetail.disabled=!detail;
+    proveedorId.disabled=detail;fecha.disabled=detail || !proveedorId.value;comprobante.disabled=fecha.disabled;
+    purchaseAdd.hidden=!proveedorId.value;purchaseNext.textContent=detail?'Editar encabezado':'Continuar al detalle';
+    purchaseNext.disabled=detail && purchaseLines.length>0;
+    purchaseNext.nextElementSibling.hidden=detail;
+  }
+  function purchaseHeaderValid(){
+    const {proveedorId,fecha,comprobante}=purchaseForm.elements,issues={};
+    if(proveedorId.required && !proveedorId.value)issues.proveedorId='Selecciona el proveedor de la compra.';
+    if(proveedorId.value && (!fecha.value || !fecha.validity.valid))issues.fecha='Usa la fecha de compra de hoy o una anterior.';
+    if(proveedorId.value && /[<>\x00-\x1f\x7f]/.test(comprobante.value))issues.comprobante='Escribe una referencia válida del proveedor.';
+    return errors(purchaseForm,issues);
+  }
+  purchaseNext.addEventListener('click',()=>{
+    if(!purchaseDetail.hidden){purchaseStep(false);purchaseForm.elements.proveedorId.focus();return;}
+    if(purchaseHeaderValid()){purchaseStep(true);purchaseForm.elements.productoId.focus();}
+  });
+  function renderPurchaseLines(){
+    const list=document.getElementById('purchase-lines');list.replaceChildren();
+    for(const [i,line] of purchaseLines.entries()){
+      const item=document.createElement('li'),remove=document.createElement('button');
+      item.textContent=line.nombre+' · '+line.cantidad+' × '+money(Math.round(line.costoUnitario*100))+' · '+money(lineCents(line))+' ';
+      remove.type='button';remove.className='text-link';remove.textContent='Quitar';remove.setAttribute('aria-label','Quitar renglón '+(i+1)+' de '+line.nombre);
+      remove.addEventListener('click',()=>{purchaseLines.splice(i,1);renderPurchaseLines();purchaseAdd.focus();});
+      item.append(remove);list.append(item);
+    }
+    purchaseNext.disabled=purchaseLines.length>0;showPurchaseTotal();
+  }
+  purchaseAdd.addEventListener('click',()=>{
+    if(!errors(purchaseForm,adminFormIssues(purchaseForm)))return;
+    if(purchaseLines.length>=50){document.getElementById('editor-status').textContent='La compra admite hasta 50 renglones.';return;}
+    const {productoId,cantidad,vencimiento}=purchaseForm.elements;
+    if(!productoId.value)return;
+    purchaseLines.push({...currentLine(),nombre:productoId.selectedOptions[0].textContent});
+    cantidad.value='';vencimiento.value='';renderPurchaseLines();productoId.focus();
+  });
   forms.lotes.addEventListener('input',showPurchaseTotal);
   let priceRequest=0;
   const priceHint=document.getElementById('lot-costoUnitario-help');
@@ -95,7 +140,7 @@ export async function adminController() {
       showPurchaseTotal();
     }catch(error){if(seq===priceRequest && auth.isAdmin)priceHint.textContent='No se pudo consultar el precio. Puedes ingresar el de la factura.';}
   }
-  forms.lotes.elements.proveedorId.addEventListener('change',loadPurchasePrice);
+  forms.lotes.elements.proveedorId.addEventListener('change',()=>{purchaseStep(false);void loadPurchasePrice();});
   function pharmaceuticalRequired(){const form=forms.productos;form.elements.fundamentoIva.required=form.elements.ivaCategoria.value==='cero';for(const key of ['precio','stock'])form.elements[key].required=!form.elements.soloConsulta.checked;for(const key of ['pvpMaximo','laboratorio','presentacion','registroSanitario'])form.elements[key].required=form.elements.tipoProducto.value==='medicamento'&&!form.elements.soloConsulta.checked;}
   function errors(form,issues){
     if(!auth.isAdmin || !form.isConnected)return false;
@@ -159,7 +204,10 @@ export async function adminController() {
         if(!silent){resourceView(resources,resourceKey);history.replaceState(null,'','admin.html?'+routeQuery());}
       }
       let loaded=loadedResult;
-      if(tableName==='kardex')document.getElementById('kardex-producto').disabled=Boolean(batchSearch.value.trim());
+      if(tableName==='kardex'){
+        ledgerSearch.disabled=Boolean(batchSearch.value.trim());
+        document.getElementById('kardex-producto').disabled=ledgerSearch.disabled;
+      }
       if(tableName==='kardex' && batchSearch.value.trim()){
         const codigo=batchSearch.value.trim();
         const tipo=batchType.value;
@@ -168,7 +216,12 @@ export async function adminController() {
       }else if(tableName==='kardex'){
         const select=document.getElementById('kardex-producto');
         if(!silent || !select.options.length){
-          const products=await administration.products();
+          const term=ledgerSearch.value.trim();
+          const {items:products}=await administration.table('productos',1,term);
+          if(!term && kardexId && !products.some(product=>product.id===kardexId)){
+            loaded=await administration.kardex(kardexId,tablePage);
+            if(loaded.producto)products.push(loaded.producto);
+          }
           if(id!==requestId || !auth.isAdmin)return;
           products.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
           populate(select,products);
@@ -176,7 +229,7 @@ export async function adminController() {
           kardexId=select.value;
           history.replaceState(null,'','admin.html?'+routeQuery());
         }
-        loaded=kardexId?await administration.kardex(kardexId,tablePage):{items:[],total:0,page:1,pageSize:20};
+        loaded=loaded || (kardexId?await administration.kardex(kardexId,tablePage):{items:[],total:0,page:1,pageSize:20});
       }else if(!loaded)loaded=await (tableName==='datos'?administration.resourceTable(resourceKey,tablePage):administration.table(tableName,tablePage,searchField.value.trim()));
       if(id!==requestId || !auth.isAdmin || (silent && document.querySelector('dialog[open]')))return;
       const lastPage=Math.max(1,Math.ceil(loaded.total/loaded.pageSize));
@@ -203,8 +256,7 @@ export async function adminController() {
   async function open(record,purchaseProduct){
     const origin=name,section=purchaseProduct?'lotes':name;
     const id=++openingId,opener=document.activeElement;
-    const choicesRequest=purchaseProduct?Promise.resolve([purchaseProduct]):
-      section==='lotes'?administration.products().then(products=>products.filter(product=>product.activo)):
+    const choicesRequest=section==='lotes'?administration.products().then(products=>products.filter(product=>product.activo)):
       ['promociones','movimientos'].includes(section)?catalog.all().then(products=>products.filter(product=>section!=='promociones'||globalThis.Farmacia.pharmacyPolicy.allowsPromotion(product))):Promise.resolve([]);
     const [choices,suppliers]=await Promise.all([choicesRequest,
       ['productos','lotes'].includes(section)?administration.suppliers():Promise.resolve(null)]);
@@ -228,13 +280,13 @@ export async function adminController() {
     if(section==='lotes'){
       const supplier=form.elements.proveedorId,product=form.elements.productoId;
       const available=new Set(suppliers.items.filter(item=>item.activo).map(item=>item.id));
-      const preferred=new Map(choices.map(item=>[item.id,item.proveedorId]));
-      product.onchange=()=>{
-        const selected=preferred.get(product.value);
-        supplier.value=available.has(selected)?selected:available.size===1?available.values().next().value:'';
-        void loadPurchasePrice();
-      };
-      product.onchange();
+      if(purchaseProduct)product.value=purchaseProduct.id;
+      const selected=purchaseProduct?.proveedorId;
+      supplier.value=available.has(selected)?selected:available.size===1?available.values().next().value:'';
+      product.required=true;product.onchange=loadPurchasePrice;
+      purchaseKey=crypto.randomUUID();purchaseLines=[];renderPurchaseLines();
+      form.elements.fecha.value=ecuadorToday();form.elements.fecha.max=ecuadorToday();purchaseStep(false);
+      void loadPurchasePrice();
       form.elements.vencimiento.min=ecuadorToday();
       showPurchaseTotal();
       supplier.required=Boolean(purchaseProduct);
@@ -262,6 +314,7 @@ export async function adminController() {
     history.replaceState(null,'','admin.html?'+routeQuery());
     batchTimer=setTimeout(()=>{if(name==='kardex')render().catch(error=>message(error.message,true));},200);
   }
+  ledgerSearch.addEventListener('input',()=>{kardexId='';refreshBatchSearch();});
   batchSearch.addEventListener('input',refreshBatchSearch);
   batchType.addEventListener('change',refreshBatchSearch);
   document.getElementById('admin-table-choice').addEventListener('change',async event=>{name=event.target.value;page=1;searchField.value='';history.replaceState(null,'','admin.html?tabla='+name);try{await render();}catch(error){message(error.message,true);}});
@@ -311,9 +364,13 @@ export async function adminController() {
   });
   async function saveEditor(section,form,event,partial=false){
     event.preventDefault();if(!auth.isAdmin || !form.isConnected || form.querySelector('button[aria-busy=true]'))return;
+    if(section==='lotes' && purchaseDetail.hidden){purchaseNext.click();return;}
     const status=document.getElementById('editor-status');const image=section==='productos'?productImage:section==='promociones'?promoImage:null;
     if(image?.pending){status.textContent='Espera a que termine de cargar la imagen.';return;}
-    const issues=adminFormIssues(form);if(!errors(form,issues)){status.textContent='Revisa los campos indicados antes de guardar.';return;}
+    const issues=adminFormIssues(form);
+    const onlyStaged=section==='lotes' && purchaseLines.length>0 && !form.elements.cantidad.value && !form.elements.vencimiento.value;
+    if(onlyStaged)for(const field of ['productoId','cantidad','vencimiento','costoUnitario'])delete issues[field];
+    if(!errors(form,issues)){status.textContent='Revisa los campos indicados antes de guardar.';return;}
     const fields=Object.fromEntries(new FormData(form));let values;
     if(section==='productos'){
       values=productValues(form);
@@ -327,12 +384,18 @@ export async function adminController() {
     else if(section==='promociones')values={...fields,imagen:fields.imagen || null,alt:fields.imagen?fields.alt:null,descuentoPorcentaje:Number(fields.descuentoPorcentaje),activa:form.elements.activa.checked,vistaPrevia:form.elements.vistaPrevia.checked,orden:Number(fields.orden),inicio:ecuadorDateTime(fields.inicio),fin:ecuadorDateTime(fields.fin)};
     else if(section==='proveedores')values={...fields,activo:form.elements.activo.checked};
     else if(section==='usuarios'){values={...fields,username:fields.username?globalThis.Farmacia.validation.normalizeUsername(fields.username):null,activo:form.elements.activo.checked};if(!fields.password)delete values.password;if(editing)values.esperadoUpdatedAt=editingVersion;}
-    else if(section==='lotes')values={...fields,cantidad:Number(fields.cantidad),costoUnitario:Number(fields.costoUnitario),proveedorId:fields.proveedorId || null};
+    else if(section==='lotes'){
+      const {proveedorId,fecha,comprobante}=form.elements;
+      const detalles=purchaseLines.map(({nombre,...line})=>line);
+      if(!onlyStaged)detalles.push(currentLine());
+      if(detalles.length>50){status.textContent='La compra admite hasta 50 renglones.';return;}
+      values=proveedorId.value?{claveSolicitud:purchaseKey,proveedorId:proveedorId.value,fecha:fecha.value,...(comprobante.value.trim()?{comprobante:comprobante.value.trim()}:{}),detalles}:{...detalles[0],numero:'INTERNO-'+purchaseKey,proveedorId:null};
+    }
     else values={...fields,loteId:fields.loteId || null,cantidad:Number(fields.cantidad)};
     if(editing && ['promociones','proveedores'].includes(section))values.esperadoUpdatedAt=editingVersion;
-    const save={productos:()=>partial?administration.patchProduct(values,editing):administration.saveProduct(values,editing),promociones:()=>administration.savePromotion(values,editing),proveedores:()=>administration.saveSupplier(values,editing),lotes:()=>administration.saveLot(values),movimientos:()=>administration.saveMovement(values),usuarios:()=>administration.saveUser(values,editing)}[section];
+    const save={productos:()=>partial?administration.patchProduct(values,editing):administration.saveProduct(values,editing),promociones:()=>administration.savePromotion(values,editing),proveedores:()=>administration.saveSupplier(values,editing),lotes:()=>values.detalles?administration.savePurchase(values):administration.saveLot(values),movimientos:()=>administration.saveMovement(values),usuarios:()=>administration.saveUser(values,editing)}[section];
     const submit=partial?document.getElementById('product-save-changes'):form.querySelector('[type=submit]');const locked=Array.from(form.elements).filter(control=>!control.disabled && control!==submit);for(const control of locked)control.disabled=true;busy(submit,true);for(const button of dialog.querySelectorAll('[data-editor-close]'))button.disabled=true;status.textContent='';let serverIssues;
-    try{await save();if(!auth.isAdmin || !dialog.isConnected)return;dialog.close();await render();if(auth.isAdmin){message(section==='lotes'?'Lote registrado. Se actualizaron las existencias del producto.':section==='promociones'?promotionPublication(values).message:'Cambios guardados en la farmacia.');document.getElementById('admin-create')?.focus();}}
+    try{const saved=await save();if(!auth.isAdmin || !dialog.isConnected)return;dialog.close();await render();if(auth.isAdmin){message(section==='lotes'?(values.detalles?'Compra registrada por '+money(saved.totalCentavos)+'. Se actualizaron las existencias.':'Lote registrado. Se actualizaron las existencias del producto.'):section==='promociones'?promotionPublication(values).message:'Cambios guardados en la farmacia.');document.getElementById('admin-create')?.focus();}}
     catch(error){status.textContent=error.message;serverIssues=Object.fromEntries((error.details || []).map(issue=>[issue.field,issue.message]));}
     finally{for(const control of locked)control.disabled=false;busy(submit,false);for(const button of dialog.querySelectorAll('[data-editor-close]'))button.disabled=false;if(serverIssues)errors(form,serverIssues);}
   }
@@ -375,7 +438,7 @@ export async function adminController() {
     if(!auth.isAdmin)throw new Error('Inicia sesión nuevamente como administrador.');
     if(document.querySelector('dialog[open]'))throw new Error('Termina o cierra el formulario abierto antes de cambiar de sección.');
     if(section==='entregas'){location.assign('entregas.html');return;}
-    if(![...editableSections,'dashboard','pedidos','usuarios','detalles','fiscal','facturacion','datos','kardex'].includes(section))throw new Error('Esa sección no está disponible.');
+    if(![...editableSections,'dashboard','pedidos','usuarios','detalles','fiscal','facturacion','datos','kardex','auditoria'].includes(section))throw new Error('Esa sección no está disponible.');
     name=section;page=1;searchField.value='';history.replaceState(null,'',section==='dashboard'?'admin.html':'admin.html?tabla='+section);await render();
     document.getElementById('contenido').focus();
   }
