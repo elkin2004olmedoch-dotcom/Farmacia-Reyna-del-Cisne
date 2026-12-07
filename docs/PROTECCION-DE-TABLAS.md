@@ -1,0 +1,35 @@
+# Cifrado y acceso a las tablas de la farmacia
+
+| Instalación | Cobertura en reposo | Evidencia que debe conservar el responsable |
+| --- | --- | --- |
+| Tienda principal, Render con PostgreSQL en Supabase | Supabase declara AES-256 para datos de clientes en reposo. El almacenamiento cifrado cubre todas las tablas y sus índices, incluidas compras, facturas, auditoría e historial de migraciones. | Identidad del proyecto conectado por el backend, proveedor y región, fecha de revisión, cobertura y retención de copias según el plan, última restauración ensayada. |
+| SQLite en Windows con datos reales | BitLocker en el volumen de la base, sus diarios, temporales y destinos de respaldo. El formato de base sigue siendo SQLite estándar. | Comprobación de BitLocker con el servicio detenido antes de incorporar datos, permisos de las carpetas, custodia independiente de la clave de recuperación y revisión de cada destino externo. |
+| Aula Linux | Base SQLite de práctica y temporales en un directorio privado de un montaje `tmpfs` comprobado al arrancar. | Usar datos ficticios y comprobar en el despliegue el mensaje `Aula SQLite: tmpfs verificado` con el estado de intercambio. |
+
+El cifrado del volumen protege los soportes en reposo. Una sesión autorizada con el volumen montado sigue pudiendo leer las filas permitidas. Los hashes de contraseñas y el cifrado de secretos MFA y fiscales siguen teniendo sus propias claves y controles. [Seguridad de Supabase](https://supabase.com/security) · [Opciones de cifrado PostgreSQL](https://www.postgresql.org/docs/18/encryption-options.html).
+
+## Aula Linux en Render
+
+Antes de migrar, el aula identifica el montaje de la ruta abierta mediante `statfs`, `/proc/self/fdinfo` y `/proc/self/mountinfo`. Exige `tmpfs` y la opción `noswap` o una lista `/proc/swaps` legible sin dispositivos activos. Crea un directorio exclusivo con modo `0700` y vuelve a verificarlo. Allí sitúa la base, sus diarios y los temporales de SQLite y de los procesos de preparación. Si ninguna ubicación permite acreditarlo, el servicio se detiene antes de abrir la base. En Windows, el aula de desarrollo mantiene su carpeta temporal y usa sólo datos ficticios.
+
+El marcador de arranque acredita aislamiento en memoria según lo visible desde el contenedor en ese momento. Para certificar cifrado físico del host hace falta evidencia del proveedor. Render documenta la pérdida de los archivos SQLite locales al suspender o reiniciar el servicio gratuito. La guía de discos describe el cifrado de los discos persistentes y sus instantáneas. [Servicios gratuitos de Render](https://render.com/docs/free) · [Discos de Render](https://render.com/docs/disks) · [tmpfs en Linux](https://docs.kernel.org/filesystems/tmpfs.html).
+
+## PostgreSQL de la tienda
+
+1. En Render, confirmar con acceso privado qué proyecto Supabase recibe las conexiones del servicio principal. Registrar únicamente el identificador del proyecto y la fecha. Mantener las credenciales SQL y Storage en las variables privadas del servidor.
+2. Con el propietario del proyecto o un rol de auditoría, ejecutar [la consulta de inventario](../scripts/verificar-permisos-postgres.sql) en el editor SQL. Sólo lee catálogos. Para **cada** tabla de la farmacia y `_prisma_migrations` se espera `rls = true`, `tiene_politicas = false` y `tiene_privilegios = false` para `public`, `anon` y `authenticated`. En Supabase deben aparecer los tres. En PostgreSQL independiente sólo se listan los roles existentes. Revisar también cualquier tabla adicional si se comparte el esquema.
+3. La migración `027` retira las concesiones sobre las tablas existentes de la farmacia a esos roles. Un permiso heredado o concedido por otra identidad puede seguir apareciendo en el inventario. Revisar membresías y concesiones con el administrador antes de cambiarlas. En cada futura migración, habilitar RLS y revocar las concesiones a la Data API en la misma transacción que crea la tabla. Verificar también las vistas y funciones expuestas al habilitar nuevas integraciones. [Control de la Data API](https://supabase.com/docs/guides/api/securing-your-api) · [Privilegios en PostgreSQL](https://www.postgresql.org/docs/18/ddl-priv.html).
+4. El navegador usa las rutas de Express. El cliente consulta datos propios, el repartidor las entregas asignadas y el administrador las operaciones habilitadas por la API. Estos roles de negocio son distintos del usuario SQL del backend. La conexión propietaria utilizada por Prisma puede omitir RLS. Restringir su custodia al servidor y al equipo responsable de migraciones. [Seguridad por fila](https://www.postgresql.org/docs/18/ddl-rowsecurity.html).
+5. En el panel de copias de Supabase, revisar fechas, retención y disponibilidad de PITR para el plan contratado. Restaurar una copia en otro proyecto autorizado y cotejar tablas, conteos y relaciones antes de usarla. Los archivos de Storage tienen un ciclo de respaldo separado. Las exportaciones SQL descargadas deben cifrarse y guardarse con permisos restringidos en el destino. [Copias de bases Supabase](https://supabase.com/docs/guides/platform/backups) · [Respaldo previo a la migración 019](RESPALDO-POSTGRES.md).
+
+## SQLite con datos reales en Windows
+
+Configurar `SQLITE_REQUIRE_ENCRYPTED_VOLUME=true` en el entorno privado antes de preparar la base o iniciar el servicio. Para comprobar el estado sin abrir SQLite ni activar el cifrado, ejecutar desde la raíz del proyecto:
+
+```powershell
+node backend/models/volumen-sqlite.cjs
+```
+
+La comprobación localiza la unidad de cada ruta real y exige protección activa, volumen completamente cifrado al 100 % y un método AES reconocido. Un volumen sin letra, un recurso de red, un destino sin protección o permisos insuficientes impiden la aprobación. En modo protegido, `npm run setup`, el arranque normal, la copia y la restauración local se detienen antes de crear sus archivos de datos si el sistema no acredita los volúmenes. El arranque normal de producción con SQLite exige este control automáticamente. El aula tiene un punto de entrada separado para su base efímera. En otros sistemas operativos este verificador de BitLocker no aporta evidencia positiva. [Operación de BitLocker](https://learn.microsoft.com/en-us/windows/security/operating-system-security/data-protection/bitlocker/operations-guide) · [Archivos temporales de SQLite](https://www.sqlite.org/tempfiles.html).
+
+Limitar con ACL el acceso al directorio de la base, `backend/backups` y las rutas de exportación a la cuenta del servicio y al personal de recuperación. SQLite confía en los permisos del archivo para el acceso directo. La API comprueba los roles de cada solicitud. Los respaldos conservan una instantánea SQLite y su manifiesto SHA-256. Al copiar esa carpeta fuera del volumen, el destino necesita su propio cifrado. Proteger también las copias antiguas, las instantáneas del equipo, el archivo de paginación y los destinos de recuperación. Para ensayar la recuperación, restaurar con el servidor detenido en una ruta nueva protegida, verificar integridad y cotejar registros comerciales. Custodiar la clave de recuperación fuera del equipo.

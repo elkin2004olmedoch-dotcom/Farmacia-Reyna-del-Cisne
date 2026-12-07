@@ -39,6 +39,18 @@ module.exports=function createApp(settings=require('./config.cjs')()) {
   });
   app.get('/confirmar-correo',(req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile('confirmar-correo.html',{root:app.locals.frontendRoot});});
   app.get('/recuperar-cuenta',(req,res)=>{res.setHeader('Cache-Control','no-store');res.sendFile('recuperar-cuenta.html',{root:app.locals.frontendRoot});});
+  app.locals.classroom=settings.classroom===true;
+  if(app.locals.classroom){
+    const root=path.resolve(__dirname,'..');
+    const archive=express.Router();
+    archive.get('/',(_req,res)=>res.redirect(302,'/reto1/index.html'));
+    const pages=['index','catalogo','producto','comparar','checkout','cuenta','pedidos','ayuda'];
+    for(const page of pages)archive.get('/'+page+'.html',(_req,res)=>res.sendFile(page+'.html',{root}));
+    for(const dir of ['assets','js'])archive.use('/'+dir,express.static(path.join(root,dir),{dotfiles:'deny',index:false}));
+    for(const file of ['productos.json','promociones.json','productos-local.js','promociones-local.js'])
+      archive.get('/data/'+file,(_req,res)=>res.sendFile(file,{root:path.join(root,'data')}));
+    app.use('/reto1',archive);
+  }
   app.use(express.static(app.locals.frontendRoot,{dotfiles:'deny',index:'index.html',maxAge:0}));
   app.use((req,res,next)=>next(new AppError(404,'NOT_FOUND','La página solicitada no existe.')));
   app.use(errorHandler);return app;

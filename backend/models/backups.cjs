@@ -3,7 +3,7 @@ const path=require('node:path');
 const {createHash,randomUUID}=require('node:crypto');
 const {PrismaClient}=require('@prisma/client');
 const {FRONTEND_ROOT,UPLOAD_PATTERN,contained,uploadsDirectory}=require('../middleware/imagevalidation.cjs');
-const BACKUP_ROOT=path.resolve(__dirname,'../backups');
+const {BACKUP_ROOT,databaseFile,protectionRequired,verifyVolumes}=require('./volumen-sqlite.cjs');
 const BACKUP_NAME=/^backup-\d{8}T\d{9}Z-[0-9a-f-]{36}$/;
 const PRIVATE_NAME=/^\.(?:pending|restore|recovery)-[0-9a-f-]{36}$/;
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
@@ -12,7 +12,6 @@ function isCorruption(error){return error.code==='SQLITE_CORRUPT_SOURCE' || ['11
 const clientFor=file=>new PrismaClient({datasources:{db:{url:'file:'+file.replaceAll('\\','/')}}});
 async function fileDigest(file){return digest(await fs.readFile(file));}
 async function databasePath(client){const rows=await client.$queryRawUnsafe('PRAGMA database_list');const main=rows.find(row=>row.name==='main');if(!main?.file)throw new Error('El respaldo requiere una base SQLite persistida.');return path.resolve(main.file);}
-function databaseFile(url=process.env.DATABASE_URL){if(typeof url!=='string' || !url.startsWith('file:'))throw new Error('Configura una base SQLite para respaldar/restaurar.');const value=decodeURIComponent(url.slice(5).split('?')[0]);return path.isAbsolute(value)?path.resolve(value):path.resolve(__dirname,'../prisma',value);}
 async function safeRemove(root,directory){
   const absolute=path.resolve(directory);if(!contained(root,absolute) || path.dirname(absolute)!==root || !(BACKUP_NAME.test(path.basename(absolute)) || PRIVATE_NAME.test(path.basename(absolute))))throw new Error('La carpeta no pertenece al área de respaldos.');
   const info=await fs.lstat(absolute).catch(error=>{if(error.code==='ENOENT')return null;throw error;});
@@ -58,7 +57,9 @@ async function prune(root,keep=7,protectedDirectories=[]){
   items.sort((a,b)=>path.basename(b).localeCompare(path.basename(a)));for(const directory of items.slice(keep))if(!protectedPaths.has(directory))await safeRemove(root,directory);
 }
 async function createBackup({client,backupRoot=BACKUP_ROOT,frontendRoot=FRONTEND_ROOT,uploadRoot=uploadsDirectory(frontendRoot),keep=7,now=new Date(),protectedDirectories=[]}={}){
-  client=client || require('./db.cjs');await fs.mkdir(backupRoot,{recursive:true,mode:0o700});const root=await fs.realpath(backupRoot);
+  client=client || require('./db.cjs');
+  if(protectionRequired())await verifyVolumes({database:await databasePath(client),backups:backupRoot,uploads:uploadRoot});
+  await fs.mkdir(backupRoot,{recursive:true,mode:0o700});const root=await fs.realpath(backupRoot);
   const pending=path.join(root,'.pending-'+randomUUID());await fs.mkdir(pending,{mode:0o700});
   try{
     const snapshot=path.join(pending,'farmacia.db');
@@ -101,6 +102,7 @@ async function assertOffline(targetDatabase,backupRoot){
 }
 async function restoreBackup({from,targetDatabase=databaseFile(),backupRoot=BACKUP_ROOT,frontendRoot=FRONTEND_ROOT,uploadRoot=uploadsDirectory(frontendRoot),replace=false,offline=false}={}){
   if(!offline)throw new Error('La restauración requiere --offline y el servidor detenido.');
+  if(protectionRequired())await verifyVolumes({database:targetDatabase,backups:backupRoot,uploads:uploadRoot,source:path.join(from,'farmacia.db')});
   targetDatabase=path.resolve(targetDatabase);await assertOffline(targetDatabase,path.resolve(backupRoot));const checked=await validateBackup(from);
   const targetInfo=await fs.lstat(targetDatabase).catch(error=>{if(error.code==='ENOENT')return null;throw error;});if(targetInfo && (!targetInfo.isFile() || targetInfo.isSymbolicLink()))throw new Error('La base destino debe ser un archivo regular.');const exists=!!targetInfo;
   if(exists && !replace)throw new Error('La base ya existe. Usa --replace para respaldarla y restaurar.');
@@ -157,6 +159,7 @@ async function restoreBackup({from,targetDatabase=databaseFile(),backupRoot=BACK
   }catch(error){await fs.unlink(staged).catch(()=>{});for(const file of previous.reverse())await fs.rename(file.moved,file.original);throw error;}
 }
 async function startAutomaticBackups(options={}){
+  if(protectionRequired())await verifyVolumes({backups:options.backupRoot,uploads:options.uploadRoot});
   if(process.env.NODE_ENV==='test')return {stop:async()=>{},run:()=>createBackup(options)};
   const client=options.client || require('./db.cjs');const root=path.resolve(options.backupRoot || BACKUP_ROOT);await fs.mkdir(root,{recursive:true,mode:0o700});
   const lock=path.join(root,`.running-${process.pid}.json`);await fs.writeFile(lock,JSON.stringify({pid:process.pid,database:await databasePath(client)}),{mode:0o600});

@@ -1,5 +1,4 @@
 const fs=require('node:fs');
-const os=require('node:os');
 const path=require('node:path');
 const {randomBytes}=require('node:crypto');
 const {execFileSync}=require('node:child_process');
@@ -14,7 +13,11 @@ async function start(){
   const customerHash=env.CLASS_CUSTOMER_HASH;
   if(![customerHash,env.ADMIN_LOGIN_PASSWORD_HASH].every(hash=>/^\$2[ab]\$12\$[./A-Za-z0-9]{53}$/.test(hash||'')))
     throw Error('Configura los dos hashes de acceso del aula en el servicio privado.');
-  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'farmacia-aula-'));
+  const {directory,swap}=require('./almacenamiento-aula.cjs').classroomStorage();
+  if(swap){
+    Object.assign(env,{SQLITE_TMPDIR:directory,TMPDIR:directory,TMP:directory,TEMP:directory});
+    console.info('Aula SQLite: tmpfs verificado; swap='+swap+'.');
+  }
   const port=Number(env.PORT||3000);
   Object.assign(env,{
     // SQLite has one writer. Queue concurrent sessions at the pool before opening transactions.
@@ -41,8 +44,7 @@ async function start(){
   await db.usuario.create({data:{nombre:'Cliente',username:'cliente',email:'cliente@aula.invalid',telefono:'0990000000',role:'user',passwordHash:customerHash}});
   const app=express();
   app.post('/api/auth/register',(_req,res)=>res.status(403).json({ok:false,error:{code:'CLASS_ACCOUNTS',message:'Entra con la cuenta de cliente asignada.'}}));
-  const pharmacy=require('../backend/app.cjs')();
-  pharmacy.locals.classroom=true;
+  const pharmacy=require('../backend/app.cjs')({...require('../backend/config.cjs')(),classroom:true});
   app.use(pharmacy);
   const server=require('node:http').createServer(app);
   const {listen,createShutdown}=require('../backend/lifecycle.cjs');
