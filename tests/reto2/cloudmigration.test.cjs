@@ -25,7 +25,7 @@ function fixture(uploaded=false){
   const createdAt=new Date('2024-01-02T03:04:05.123Z');
   const updatedAt=new Date('2024-02-03T04:05:06.789Z');
   return {
-    direccionGuardada:[],favorito:[],resenaProducto:[],entregaIncidencia:[],adminMfa:[],adminMfaRecuperacion:[],auditoriaAdmin:[],passwordReset:[{usuarioId:'cliente-original',tokenHash:'b'.repeat(64)}],sesionWeb:[{id:'web-original',usuarioId:'cliente-original',secretHash:'d'.repeat(64)}],pagoPractica:[],
+    direccionGuardada:[],favorito:[],resenaProducto:[],entregaIncidencia:[],adminMfa:[],adminMfaRecuperacion:[],auditoriaAdmin:[],cambioTabla:[],passwordReset:[{usuarioId:'cliente-original',tokenHash:'b'.repeat(64)}],sesionWeb:[{id:'web-original',usuarioId:'cliente-original',secretHash:'d'.repeat(64)}],pagoPractica:[],
     registroPendiente:[{usuarioId:'cliente-original',email:privateEmail,secretHash:'e'.repeat(64)}],
     revisionCatalogo:[{id:'catalogo',token:'f'.repeat(32)}],
     usuario:[{id:'cliente-original',nombre:'Cliente privado',email:privateEmail,telefono:'0979275988',passwordHash:privateHash,role:'user',tokenVersion:7,activo:false,emailVerifiedAt:null,emailVerificationRequired:true,createdAt},{id:'repartidor-original',nombre:'Repartidor privado',email:'repartidor@example.ec',telefono:'0979275988',passwordHash:privateHash,role:'repartidor',tokenVersion:1,activo:true,emailVerifiedAt:updatedAt,emailVerificationRequired:false,createdAt}],
@@ -96,6 +96,7 @@ function targetClient({initial={},failOn,beforeTransaction}={}){
           working[model].push(...data);return {count:data.length};
         }
       }]));
+      tx.$queryRaw=async()=>[]; // Este destino en memoria carece de triggers.
       const result=await fn(tx);state=working;return result;
     },
     $disconnect:async()=>{},
@@ -326,7 +327,9 @@ test('importación en bases temporales conserva versiones antiguas y los trigger
  const user=await fixture.db.usuario.findFirst();
  await fixture.db.registroPendiente.create({data:{usuarioId:user.id,email:user.email,secretHash:'e'.repeat(64),tokenVersion:user.tokenVersion,expiresAt:new Date(Date.now()+3600000)}});
  await fixture.db.revisionCatalogo.update({where:{id:'catalogo'},data:{token:'f'.repeat(32)}});
- const result=await migrate({source:fixture.db,target,apply:true});
+ const history=await fixture.db.cambioTabla.count();
+ const result=await migrate({source:fixture.db,target,apply:true,targetProvider:'sqlite'});
+ assert.equal(await target.cambioTabla.count(),history);
  assert.equal(result.origen.registroPendiente,1);
  assert.equal(await target.registroPendiente.count(),0);
  assert.equal(await fixture.db.registroPendiente.count(),1);
@@ -335,6 +338,7 @@ test('importación en bases temporales conserva versiones antiguas y los trigger
  const importedMarker=await target.revisionCatalogo.findUnique({where:{id:'catalogo'}});
  assert.notEqual(importedMarker.token,'f'.repeat(32));
  await target.producto.update({where:{id:product.id},data:{nombre:'Producto importado actualizado'}});
+ assert.ok(await target.cambioTabla.count()>history);
  assert.notEqual((await target.revisionCatalogo.findUnique({where:{id:'catalogo'}})).token,importedMarker.token);
  assert.equal(Object.hasOwn(result.destino,'revisionCatalogo'),false);
 });

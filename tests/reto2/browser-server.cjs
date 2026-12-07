@@ -3,6 +3,7 @@ const os=require('node:os');
 const path=require('node:path');
 const {execFileSync}=require('node:child_process');
 const {randomBytes}=require('node:crypto');
+const {reproducirHistorial}=require('../../scripts/reproducir-historial.cjs');
 const directory=fs.mkdtempSync(path.join(os.tmpdir(),'farmacia-browser-'));
 process.env.DATABASE_URL='file:'+path.join(directory,'browser.db').replaceAll('\\','/');
 const port=Number(process.argv[2] || 3300);
@@ -26,7 +27,10 @@ const app=require('express')();
 app.post('/_test/reset',async(req,res)=>{
   if(!process.env.PHARMACY_BROWSER_RESET_KEY||req.get('X-Test-Reset')!==process.env.PHARMACY_BROWSER_RESET_KEY)return res.sendStatus(403);
   if(!baseline)baseline=await db.$transaction(async tx=>Object.fromEntries(await Promise.all(ordered.map(async name=>[name,await tx[name].findMany()]))));
-  await db.$transaction(async tx=>{for(const name of ordered)await tx[name].deleteMany();for(const name of [...ordered].reverse())if(baseline[name].length)await tx[name].createMany({data:baseline[name]});});
+  await db.$transaction(tx=>reproducirHistorial(tx,'sqlite',async()=>{
+    for(const name of ordered)await tx[name].deleteMany();
+    for(const name of [...ordered].reverse())if(baseline[name].length)await tx[name].createMany({data:baseline[name]});
+  },{reemplazarFixture:true}));
   runtime=createApp(settings);res.sendStatus(204);
 });
 app.use((req,res,next)=>runtime(req,res,next));

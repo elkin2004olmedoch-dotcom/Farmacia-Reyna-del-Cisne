@@ -17,6 +17,7 @@ function resource(key,label,model,columns,{select,manage,options,format}={}){
  };
 }
 const resources=[
+ resource('cambios-tablas','Cambios en tablas','CambioTabla',[['id','Evento'],['createdAt','Fecha'],['tabla','Tabla'],['operacion','Operación']]),
  resource('compras-proveedor','Compras a proveedores','CompraProveedor',[['id','Compra'],['fecha','Fecha'],['proveedor','Proveedor'],['comprobante','Comprobante'],['total','Total (USD)']],{
   select:{id:true,fecha:true,comprobante:true,proveedor:{select:{nombre:true}},detalles:{select:{cantidadRecibida:true,costoUnitario:true}}},
   format:({proveedor,detalles,...row})=>({...row,proveedor:proveedor.nombre,total:detalles.reduce((total,lot)=>total.plus(lot.costoUnitario.mul(lot.cantidadRecibida)),new Prisma.Decimal(0)).toFixed(2)}),

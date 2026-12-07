@@ -535,6 +535,14 @@ model AdminMfaRecuperacion {
  @@unique([usuarioId,hash])
 }
 
+model CambioTabla {
+  id String @id @default(uuid())
+  tabla String
+  operacion String
+  createdAt DateTime @default(now())
+  @@index([createdAt, id])
+}
+
 model AuditoriaAdmin {
  id String @id @default(uuid())
  actorId String

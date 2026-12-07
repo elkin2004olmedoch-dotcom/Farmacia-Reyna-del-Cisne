@@ -2,7 +2,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 test('016 y 017 conservan productos históricos y la edición versionada de promociones',async t=>{
  const root=path.resolve(__dirname,'../..'),directory=fs.mkdtempSync(path.join(os.tmpdir(),'farmacia-migracion-productos-')),schema=path.join(directory,'schema.prisma'),source=path.join(root,'backend/prisma'),url='file:'+path.join(directory,'legacy.db').replaceAll('\\','/'),env={};
  for(const key of ['SystemRoot','PATH','Path','TEMP','TMP','USERPROFILE','LOCALAPPDATA','NODE_OPTIONS'])if(process.env[key])env[key]=process.env[key];Object.assign(env,{NODE_ENV:'test',DATABASE_URL:url,JWT_SECRET:randomBytes(48).toString('hex'),CORS_ORIGIN:'http://localhost:3000',IMAGE_STORAGE:'local',EMAIL_VERIFICATION_ENABLED:'false',CUSTOMER_REGISTRATION_REQUIRE_EMAIL:'false'});
- fs.copyFileSync(path.join(source,'schema.prisma'),schema);fs.cpSync(path.join(source,'migrations'),path.join(directory,'migrations'),{recursive:true,filter:file=>!file.includes('202611100016_product_api_sync')&&!file.includes('202611100017_catalog_sections')});
+ const migrations=path.join(source,'migrations'),staged=path.join(directory,'migrations'),first='202611100016_product_api_sync';
+ fs.copyFileSync(path.join(source,'schema.prisma'),schema);fs.cpSync(migrations,staged,{recursive:true,filter:file=>!/^\d{12}_/.test(path.basename(file))||path.basename(file)<first});
  const migrate=()=>execFileSync(process.execPath,[path.join(root,'node_modules/prisma/build/index.js'),'migrate','deploy','--schema',schema],{env,stdio:'pipe',windowsHide:true});migrate();
  const {PrismaClient}=require('@prisma/client'),legacy=new PrismaClient({datasources:{db:{url}}});let db;t.after(async()=>{await legacy.$disconnect();if(db)await db.$disconnect();});
  await legacy.$executeRaw`INSERT INTO "Usuario" ("id","nombre","email","telefono","passwordHash","role") VALUES ('legacy-admin','Administrador','legacy@example.ec','+593991234567','synthetic','admin')`;
@@ -10,7 +11,7 @@ test('016 y 017 conservan productos históricos y la edición versionada de prom
  await legacy.$executeRaw`INSERT INTO "Producto" ("id","nombre","precio","stock","categoria","descripcion","imagen","alt","updatedAt") VALUES ('legacy-product','Producto histórico',5,10,'cuidado','Descripción histórica','assets/images/producto-vitaminas.jpg','Envase',0)`;
  await legacy.$executeRaw`INSERT INTO "Producto" ("id","nombre","precio","stock","categoria","descripcion","imagen","alt","updatedAt") VALUES ('legacy-zero','Precio histórico pendiente',0,2,'cuidado','Descripción histórica','assets/images/producto-vitaminas.jpg','Envase',0)`;
  await legacy.$executeRaw`INSERT INTO "Promocion" ("id","titulo","descripcion","etiqueta","productoId") VALUES ('legacy-promo','Campaña histórica','Descripción histórica','Cuidado','legacy-product')`;
- for(const name of ['202611100016_product_api_sync','202611100017_catalog_sections'])fs.cpSync(path.join(source,'migrations',name),path.join(directory,'migrations',name),{recursive:true});
+ fs.cpSync(migrations,staged,{recursive:true});
  migrate();Object.assign(process.env,env);
  const request=require('supertest')(require('../../backend/app.cjs')()),jwt=require('jsonwebtoken');db=require('../../backend/models/db.cjs');
  const headers={Authorization:'Bearer '+jwt.sign({version:0},env.JWT_SECRET,{subject:'legacy-admin',issuer:'farmacia-reina',audience:'farmacia-web',expiresIn:'5m'})};

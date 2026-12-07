@@ -82,19 +82,19 @@ test('PostgreSQL temporal protege cada modelo, el historial Prisma y detecta nue
   t.after(() => db.$disconnect());
   for (const role of ['anon','authenticated']) {
     await db.$executeRawUnsafe(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO "${role}"`);
+    await db.$executeRawUnsafe(`ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO "${role}"`);
   }
   const schema = path.join(root, 'backend/prisma/postgresql/schema.prisma');
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(),'farmacia-proteccion-schema-'));
   const migration = '202612070027_privilegios_tablas';
-  fs.cpSync(path.dirname(schema), temporary, {recursive:true, filter:entry => path.basename(entry) !== migration});
+  fs.cpSync(path.dirname(schema), temporary, {recursive:true, filter:entry => !/^\d{12}_/.test(path.basename(entry)) || path.basename(entry) < migration});
   const migrate = () => execFileSync(process.execPath, [path.join(root,'node_modules/prisma/build/index.js'),'migrate','deploy','--schema',path.join(temporary,'schema.prisma')], {
     cwd:temporary, env:{...process.env,DATABASE_URL:url.href}, stdio:'pipe', windowsHide:true
   });
   migrate();
   await db.$executeRawUnsafe('CREATE TABLE public.ajena (id integer)');
   await db.$executeRawUnsafe('GRANT SELECT ("nombre") ON public."Usuario" TO authenticated');
-  const pending = path.join('migrations',migration);
-  fs.cpSync(path.join(path.dirname(schema),pending), path.join(temporary,pending), {recursive:true});
+  fs.cpSync(path.join(path.dirname(schema),'migrations'), path.join(temporary,'migrations'), {recursive:true});
   migrate();
   const models = [...fs.readFileSync(schema,'utf8').matchAll(/^model (\w+) \{/gm)].map(item => item[1]);
   const expected = [...models,'_prisma_migrations'].sort();
@@ -103,9 +103,11 @@ test('PostgreSQL temporal protege cada modelo, el historial Prisma y detecta nue
   for (const role of ['public','anon','authenticated']) {
     const owned = rows.filter(row => row.rol === role && row.tabla !== 'ajena');
     assert.deepEqual(owned.map(row => row.tabla).sort(), expected);
-    assert(owned.every(row => row.rls && !row.tiene_politicas && !row.tiene_privilegios));
+    assert(owned.every(row => row.rls && !row.tiene_politicas && !row.tiene_privilegios && !row.puede_ejecutar_funcion_historial));
   }
   assert(rows.find(row => row.rol === 'anon' && row.tabla === 'ajena').tiene_privilegios);
   await db.$executeRawUnsafe('GRANT SELECT ("nombre") ON public."Usuario" TO authenticated');
   assert((await db.$queryRawUnsafe(sql)).find(row => row.tabla === 'Usuario' && row.rol === 'authenticated').tiene_privilegios);
+  await db.$executeRawUnsafe('GRANT EXECUTE ON FUNCTION public.farmacia_conservar_historial() TO anon');
+  assert((await db.$queryRawUnsafe(sql)).find(row => row.tabla === 'CambioTabla' && row.rol === 'anon').puede_ejecutar_funcion_historial);
 });

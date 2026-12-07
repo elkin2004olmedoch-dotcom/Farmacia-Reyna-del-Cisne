@@ -54,6 +54,8 @@ export async function adminController() {
   const batchParam=query.has('lote') && !query.has('referencia')?'lote':'referencia';
   batchType.value=batchParam==='lote'?'fabricante':'referencia';
   batchSearch.value=name==='kardex'?(query.get(batchParam)||'').slice(0,80):'';
+  const auditView=document.getElementById('admin-audit-view');
+  auditView.value=query.get('tipo')==='cambios'?'cambios':'acciones';
   const ledgerSearch=document.getElementById('kardex-buscar-producto');
   ledgerSearch.value=name==='kardex'?(query.get('q')||'').slice(0,120):'';
   let batchTimer;
@@ -62,7 +64,7 @@ export async function adminController() {
   let searchTimer;
   let resourceKey=query.get('recurso') || 'productos',resources=null;
   const fullInventory=requested==='datos' && query.get('vista')==='completa';
-  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='kardex'?(batchSearch.value.trim()?{[batchType.value==='fabricante'?'lote':'referencia']:batchSearch.value.trim()}:{producto:kardexId,...(ledgerSearch.value.trim()?{q:ledgerSearch.value.trim()}:{})}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
+  const routeQuery=()=>new URLSearchParams({tabla:name,...(name==='auditoria' && auditView.value==='cambios'?{tipo:'cambios'}:{}),...(name==='kardex'?(batchSearch.value.trim()?{[batchType.value==='fabricante'?'lote':'referencia']:batchSearch.value.trim()}:{producto:kardexId,...(ledgerSearch.value.trim()?{q:ledgerSearch.value.trim()}:{})}):{}),...(name==='datos'?{recurso:resourceKey}:{}),page:String(page),...(name==='productos' && searchField.value.trim()?{q:searchField.value.trim()}:{}),...(name==='datos' && fullInventory?{vista:'completa'}:{})});
   const dialog=document.getElementById('editor-dialog');const forms=Object.fromEntries(Object.entries(sectionForms).map(([section,id])=>[section,document.getElementById(id)]));
   const productImage=imageController(forms.productos,'product');const promoImage=imageController(forms.promociones,'promotion');
   const stateDialog=document.getElementById('order-state-dialog');const stateForm=document.getElementById('order-state-form');let stateOrder=null;
@@ -206,6 +208,7 @@ export async function adminController() {
       let loaded=loadedResult;
       if(tableName==='kardex'){
         ledgerSearch.disabled=Boolean(batchSearch.value.trim());
+        if(ledgerSearch.disabled)document.getElementById('kardex-coincidencias').textContent='';
         document.getElementById('kardex-producto').disabled=ledgerSearch.disabled;
       }
       if(tableName==='kardex' && batchSearch.value.trim()){
@@ -217,7 +220,10 @@ export async function adminController() {
         const select=document.getElementById('kardex-producto');
         if(!silent || !select.options.length){
           const term=ledgerSearch.value.trim();
-          const {items:products}=await administration.table('productos',1,term);
+          const {items:products,total}=await administration.table('productos',1,term);
+          if(id!==requestId || !auth.isAdmin)return;
+          document.getElementById('kardex-coincidencias').textContent=total>products.length?
+            `Hay ${total} productos. Escribe más del nombre para acotar los ${products.length} resultados visibles.`:'';
           if(!term && kardexId && !products.some(product=>product.id===kardexId)){
             loaded=await administration.kardex(kardexId,tablePage);
             if(loaded.producto)products.push(loaded.producto);
@@ -230,6 +236,9 @@ export async function adminController() {
           history.replaceState(null,'','admin.html?'+routeQuery());
         }
         loaded=loaded || (kardexId?await administration.kardex(kardexId,tablePage):{items:[],total:0,page:1,pageSize:20});
+      }else if(tableName==='auditoria'){
+        const tipo=auditView.value;
+        loaded={...await administration.audit(tipo,tablePage),tipo};
       }else if(!loaded)loaded=await (tableName==='datos'?administration.resourceTable(resourceKey,tablePage):administration.table(tableName,tablePage,searchField.value.trim()));
       if(id!==requestId || !auth.isAdmin || (silent && document.querySelector('dialog[open]')))return;
       const lastPage=Math.max(1,Math.ceil(loaded.total/loaded.pageSize));
@@ -315,6 +324,7 @@ export async function adminController() {
     batchTimer=setTimeout(()=>{if(name==='kardex')render().catch(error=>message(error.message,true));},200);
   }
   ledgerSearch.addEventListener('input',()=>{kardexId='';refreshBatchSearch();});
+  auditView.addEventListener('change',()=>{page=1;history.replaceState(null,'','admin.html?'+routeQuery());render().catch(error=>message(error.message,true));});
   batchSearch.addEventListener('input',refreshBatchSearch);
   batchType.addEventListener('change',refreshBatchSearch);
   document.getElementById('admin-table-choice').addEventListener('change',async event=>{name=event.target.value;page=1;searchField.value='';history.replaceState(null,'','admin.html?tabla='+name);try{await render();}catch(error){message(error.message,true);}});

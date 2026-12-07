@@ -4,6 +4,7 @@ export const administration={
   summary:()=>request('/admin/resumen'),
   resources:()=>request('/admin/recursos'),
   resourceTable:(name,page=1)=>request(`/admin/tablas?tabla=${encodeURIComponent(name)}&page=${page}&pageSize=20`),
+  audit:(tipo,page)=>request('/admin/auditoria?'+new URLSearchParams({tipo,page,pageSize:20})),
   user:id=>request('/admin/usuarios/'+encodeURIComponent(id)),
   saveUser:(values,id)=>request('/admin/usuarios'+(id?'/'+encodeURIComponent(id):''),{method:id?'PUT':'POST',body:values}),
   table:(name,page=1,q='')=>request(['proveedores','lotes','movimientos','auditoria'].includes(name)?`/admin/${name==='movimientos'?'inventario/movimientos':name}?page=${page}&pageSize=20`:`/admin/tablas?tabla=${encodeURIComponent(name)}&page=${page}&pageSize=20${name==='productos' && q?'&q='+encodeURIComponent(q):''}`),

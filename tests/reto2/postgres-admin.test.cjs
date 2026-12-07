@@ -23,6 +23,9 @@ test('PostgreSQL aislado cubre recursos y serializa CAS y retiro del último adm
  const auth=headers(first),resources=(await api.get('/api/admin/recursos').set(auth).expect(200)).body.data;
  assert.deepEqual(resources.map(item=>item.model).sort(),Prisma.dmmf.datamodel.models.map(model=>model.name).sort());
  for(const resource of resources)await api.get('/api/admin/tablas').set(auth).query({tabla:resource.key,pageSize:1}).expect(200);
+ await require('./table-changes-check.cjs')(db,'postgresql');
+ const changePage=(await api.get('/api/admin/auditoria?tipo=cambios&pageSize=1').set(auth).expect(200)).body.data;
+ assert.deepEqual(Object.keys(changePage.items[0]).sort(),['createdAt','id','operacion','tabla']);
  const created=(await api.post('/api/admin/usuarios').set(auth).send({nombre:'Cuenta PG',username:'cuenta_pg',email:'cuenta-pg@example.ec',telefono:'0991234567',password:'CuentaPostgres2026!',role:'user',activo:true}).expect(201)).body.data;
  const outcomes=await Promise.all(['Primera Edición','Segunda Edición'].map(nombre=>api.patch('/api/admin/usuarios/'+created.id).set(auth).send({nombre,esperadoUpdatedAt:created.updatedAt})));
  assert.deepEqual(outcomes.map(response=>response.status).sort(),[200,409]);

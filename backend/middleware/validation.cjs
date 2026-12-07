@@ -33,6 +33,7 @@ const resendVerification=[only(['email']),body('email').isString().bail().trim()
 const resetPassword=[only(['token','password']),body('token').isString().bail().matches(/^[A-Za-z0-9_-]{43}$/),password,validated];
 const profile=[only(['nombre','telefono']),body('nombre').isString().bail().customSanitizer(plain).custom(ec.validName).withMessage('Usa un nombre de 2 a 80 caracteres con letras y espacios.'),body('telefono').isString().bail().custom(ec.normalizePhone).withMessage('Escribe un teléfono ecuatoriano válido.').customSanitizer(ec.normalizePhone),validated];
 const pagination=[query('page').optional().isInt({min:1,max:100000}).toInt(),query('pageSize').optional().isInt({min:1,max:100}).toInt(),validated,(req,res,next)=>{req.input={page:1,pageSize:50,...req.input};next();}];
+const auditPagination=[query('tipo').optional().isIn(['acciones','cambios']),...pagination];
 const catalogScalars=(req,res,next)=>{
   const fields=['q','categoria','laboratorio','presentacion','sort','page','pageSize'];
   if(Object.entries(req.query).some(([key,value])=>fields.includes(key.split('[')[0]) && (key.includes('[') || typeof value!=='string')))throw new AppError(422,'VALIDATION_ERROR','Usa un único valor de texto por filtro.');
@@ -93,4 +94,4 @@ const inventoryPagination=[query('productoId').optional().isString().matches(/^[
 const fiscal=[only(['tarifaGeneral','inicioVigencia','referenciaNormativa']),body('tarifaGeneral').isInt().bail().custom(v=>typeof v==='number' && [13,14,15].includes(v)),timestamp('inicioVigencia'),body('inicioVigencia').custom(v=>Date.parse(v)>=Date.parse('2024-04-01T05:00:00Z') && Date.parse(v)<=Date.now()+10*366*86400000).withMessage('Usa una vigencia desde abril de 2024 y dentro de los próximos diez años.'),text('referenciaNormativa',8,300)];
 const ledgerFilter=[manufacturerCode(query('codigo')),query('tipo').optional().isIn(['referencia','fabricante']),validated];
 const lotSupplier=[only(['proveedorId']),identifier('proveedorId'),validated];
-module.exports={purchase,lotSupplier,ledgerFilter,register,login,resetPassword,verifyEmail,resendVerification,profile,id,pagination,catalog,suggestions,product,productUpdate,productPatch,productFields,order,orderStatus,orderCancellation,promotion,promotionFields,supplier,supplierFields,lot,adjustment,purchasePrice,inventoryPagination,fiscal,validated,plain,validGtin};
+module.exports={auditPagination,purchase,lotSupplier,ledgerFilter,register,login,resetPassword,verifyEmail,resendVerification,profile,id,pagination,catalog,suggestions,product,productUpdate,productPatch,productFields,order,orderStatus,orderCancellation,promotion,promotionFields,supplier,supplierFields,lot,adjustment,purchasePrice,inventoryPagination,fiscal,validated,plain,validGtin};

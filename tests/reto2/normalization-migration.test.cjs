@@ -17,7 +17,8 @@ test('019 conserva vínculos de inventario y todos los códigos MFA pendientes a
   for(const key of ['SystemRoot','PATH','Path','TEMP','TMP','USERPROFILE','LOCALAPPDATA','NODE_OPTIONS'])if(process.env[key])env[key]=process.env[key];
   Object.assign(env,{NODE_ENV:'test',DATABASE_URL:url});
   fs.copyFileSync(path.join(source,'schema.prisma'),schema);
-  fs.cpSync(path.join(source,'migrations'),path.join(directory,'migrations'),{recursive:true,filter:file=>!file.includes(name)});
+  const migrations=path.join(source,'migrations'),staged=path.join(directory,'migrations');
+  fs.cpSync(migrations,staged,{recursive:true,filter:file=>!/^\d{12}_/.test(path.basename(file))||path.basename(file)<name});
   const migrate=()=>execFileSync(process.execPath,[path.join(root,'node_modules/prisma/build/index.js'),'migrate','deploy','--schema',schema],{env,stdio:'pipe',windowsHide:true});
   migrate();
   const db=new PrismaClient({datasources:{db:{url}}});
@@ -40,7 +41,7 @@ test('019 conserva vínculos de inventario y todos los códigos MFA pendientes a
     assert.equal((await restored.$queryRawUnsafe('SELECT "recoveryHashes" FROM "AdminMfa"'))[0].recoveryHashes,'[]');
     assert.equal((await db.$queryRawUnsafe('SELECT "recoveryHashes" FROM "AdminMfa"'))[0].recoveryHashes,JSON.stringify(['a'.repeat(64),'b'.repeat(64)]));
   }finally{await restored.$disconnect();}
-  if(fs.existsSync(path.join(source,'migrations',name)))fs.cpSync(path.join(source,'migrations',name),path.join(directory,'migrations',name),{recursive:true});
+  fs.cpSync(path.join(migrations,name),path.join(staged,name),{recursive:true});
   const invalidFile=path.join(directory,'invalid-legacy.db');
   fs.copyFileSync(path.join(backup.directory,'farmacia.db'),invalidFile);
   const invalidUrl='file:'+invalidFile.replaceAll('\\','/');
@@ -78,5 +79,7 @@ test('019 conserva vínculos de inventario y todos los códigos MFA pendientes a
   await db.$executeRawUnsafe('INSERT INTO "ResenaProducto" ("id","userId","productoId","detalleId","puntuacion","comentario","updatedAt") VALUES (\'normal-review\',\'normal-admin\',\'normal-product\',\'normal-detail\',5,\'Comentario sintético\',0)');
   await assert.rejects(db.$executeRawUnsafe('UPDATE "Pedido" SET "userId"=\'normal-other-user\' WHERE "id"=\'normal-order\''));
   await assert.rejects(db.$executeRawUnsafe('UPDATE "PedidoDetalle" SET "productoId"=\'normal-other-product\' WHERE "id"=\'normal-detail\''));
+  fs.cpSync(migrations,staged,{recursive:true});
+  migrate();
   assert.deepEqual(await db.$queryRawUnsafe('PRAGMA foreign_key_check'),[]);
 });

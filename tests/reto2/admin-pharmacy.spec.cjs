@@ -146,4 +146,8 @@ test('buscar por nombre en el kárdex conserva el producto al recargar y permite
   await page.goto('/admin.html?tabla=auditoria');
   await expect(page.getByRole('heading',{level:1,name:'Logs de administración'})).toBeVisible();
   await expect(page.locator('#admin-table-choice')).toHaveValue('auditoria');
+  await page.getByLabel('Ver historial de').selectOption('cambios');
+  await expect(page.getByRole('columnheader',{name:'Tabla',exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Ver historial de')).toHaveValue('cambios');
 });

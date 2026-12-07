@@ -1,9 +1,10 @@
 const fs=require('node:fs/promises');
 const path=require('node:path');
+const {reproducirHistorial}=require('./reproducir-historial.cjs');
 const ROOT=path.resolve(__dirname,'..');
 // The order also satisfies every foreign key in the two Prisma schemas.
 // Rol is installed by migration and UsuarioRol is populated when each user is inserted.
-const MODELS=Object.freeze(['usuario','emailVerification','passwordReset','adminMfa','adminMfaRecuperacion','sesionWeb','registroPendiente','sesionMovil','proveedor','compraProveedor','producto','configuracionFiscal','configuracionEmisor','secuenciaFactura','zonaEntrega','zonaEntregaTarifa','pedido','pedidoDetalle','promocion','pedidoEstado','lote','pedidoDetalleLote','movimientoInventario','movimientoLote','facturaPedido','entrega','pago','pagoPractica','direccionGuardada','favorito','resenaProducto','entregaIncidencia','auditoriaAdmin','semilla','revisionCatalogo']);
+const MODELS=Object.freeze(['usuario','emailVerification','passwordReset','adminMfa','adminMfaRecuperacion','sesionWeb','registroPendiente','sesionMovil','proveedor','compraProveedor','producto','configuracionFiscal','configuracionEmisor','secuenciaFactura','zonaEntrega','zonaEntregaTarifa','pedido','pedidoDetalle','promocion','pedidoEstado','lote','pedidoDetalleLote','movimientoInventario','movimientoLote','facturaPedido','entrega','pago','pagoPractica','direccionGuardada','favorito','resenaProducto','entregaIncidencia','auditoriaAdmin','semilla','revisionCatalogo','cambioTabla']);
 // The destination keeps its own trigger-maintained catalog marker.
 const countedModels=MODELS.filter(model=>model!=='revisionCatalogo');
 const privateActions=new Set(['emailVerification','passwordReset','sesionWeb','adminMfa','adminMfaRecuperacion','registroPendiente']);
@@ -169,7 +170,7 @@ async function assertEmpty(tx,counts){
   // Both delivery defaults are inserted by migration 007 in one PG transaction.
   if(defaults.zonaEntrega && defaults.zonaEntrega.some(zone=>!sameTimestamp(zone.createdAt,defaults.zonaEntregaTarifa.find(row=>row.zonaEntregaId===zone.id)?.createdAt)))reject();
 }
-async function migrate({source,target,apply=false,frontendRoot,storage,inspectImages=inspectUploadFiles}){
+async function migrate({source,target,apply=false,frontendRoot,storage,inspectImages=inspectUploadFiles,targetProvider='postgresql'}){
   const snapshot=await readSnapshot(source);
   assertSnapshotRelations(snapshot);
   const references=collectUploads(snapshot);
@@ -189,19 +190,21 @@ async function migrate({source,target,apply=false,frontendRoot,storage,inspectIm
     importedCounts=await target.$transaction(async tx=>{
       // Recheck inside the write transaction to reject concurrent seeds/imports.
       const counts=await targetCounts(tx);await assertEmpty(tx,counts);
-      if(counts.configuracionFiscal===1 && snapshot.configuracionFiscal.length)await tx.configuracionFiscal.deleteMany({where:{id:INITIAL_FISCAL.id}});
-      if(counts.zonaEntrega && snapshot.zonaEntrega.length){
-        for(const defaults of [INITIAL_DEFAULTS,NATIONAL_DEFAULTS]){
-          await tx.zonaEntregaTarifa.deleteMany({where:{id:defaults.zonaEntregaTarifa.id}});
-          await tx.zonaEntrega.deleteMany({where:{id:defaults.zonaEntrega.id}});
+      return reproducirHistorial(tx,targetProvider,async()=>{
+        if(counts.configuracionFiscal===1 && snapshot.configuracionFiscal.length)await tx.configuracionFiscal.deleteMany({where:{id:INITIAL_FISCAL.id}});
+        if(counts.zonaEntrega && snapshot.zonaEntrega.length){
+          for(const defaults of [INITIAL_DEFAULTS,NATIONAL_DEFAULTS]){
+            await tx.zonaEntregaTarifa.deleteMany({where:{id:defaults.zonaEntregaTarifa.id}});
+            await tx.zonaEntrega.deleteMany({where:{id:defaults.zonaEntrega.id}});
+          }
         }
-      }
-      for(const model of MODELS){
-        if(privateActions.has(model)||model==='revisionCatalogo')continue;
-        const rows=snapshot[model];
-        for(let offset=0;offset<rows.length;offset+=500)await tx[model].createMany({data:rows.slice(offset,offset+500)});
-      }
-      return targetCounts(tx);
+        for(const model of MODELS){
+          if(privateActions.has(model)||model==='revisionCatalogo')continue;
+          const rows=snapshot[model];
+          for(let offset=0;offset<rows.length;offset+=500)await tx[model].createMany({data:rows.slice(offset,offset+500)});
+        }
+        return targetCounts(tx);
+      });
     },TRANSACTION_OPTIONS);
   }catch(error){
     if(error instanceof MigrationError && !images.length)throw error;
