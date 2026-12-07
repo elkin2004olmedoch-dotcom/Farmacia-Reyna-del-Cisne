@@ -20,6 +20,10 @@ module.exports={
    {costoUnitario:initial??null,origen:initial!=null?'estimado':null}});
  },
  async createLot(req,res){res.status(201).json({ok:true,data:await inventory.createLot(req.input,req.user.id)});},
+ async createPurchase(req,res){
+  const {repetida,data}=await inventory.createPurchase(req.input,req.user.id);
+  res.status(repetida?200:201).json({ok:true,data});
+ },
  async movements(req,res){res.json({ok:true,data:await inventory.listMovements(req.input)});},
  async kardex(req,res){res.json({ok:true,data:await inventory.kardex(req.input)});},
  async adjust(req,res){res.status(201).json({ok:true,data:await inventory.adjust(req.input,req.user.id)});},

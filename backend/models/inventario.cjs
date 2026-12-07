@@ -11,7 +11,7 @@ function ecuadorDay(now=new Date()){return new Date(now.getTime()-5*60*60*1000).
 function sellableStock(product,now=new Date()) {return Math.max(0,product.stock-(product.lotes || []).filter(lot=>lot.vencimiento<ecuadorDay(now)).reduce((sum,lot)=>sum+lot.stock,0));}
 const trackedStock=product=>(product.lotes || []).reduce((sum,lot)=>sum+lot.stock,0);
 function lastPurchasePrice(productoId,proveedorId){
- return db.lote.findFirst({where:{productoId,proveedorId},orderBy:[{createdAt:'desc'},{id:'desc'}],select:{costoUnitario:true}});
+ return db.lote.findFirst({where:{productoId,proveedorId},orderBy:[{createdAt:'desc'},{compraId:'desc'},{renglon:'desc'},{id:'desc'}],select:{costoUnitario:true}});
 }
 function lastManufacturerLot(productoId){
  return db.lote.findFirst({where:{productoId,loteFabricante:{not:null},vencimiento:{gte:ecuadorDay()}},
@@ -42,16 +42,17 @@ function purchaseDetails(lot,cantidadRecibida){
 }
 async function listLots({page,pageSize,productoId}) {
  const where=productoId?{productoId}:{};
- const [items,total]=await db.$transaction([db.lote.findMany({where,include:relation,orderBy:[{vencimiento:'asc'},{id:'asc'}],skip:(page-1)*pageSize,take:pageSize}),db.lote.count({where})]);
+ const [items,total]=await db.$transaction([db.lote.findMany({where,include:{...relation,compra:{select:{fecha:true,comprobante:true}}},orderBy:[{vencimiento:'asc'},{id:'asc'}],skip:(page-1)*pageSize,take:pageSize}),db.lote.count({where})]);
  // El ingreso original conserva la cantidad comprada después de ventas y ajustes.
- const receipts=items.length?await db.$queryRaw`SELECT ml."loteId", MIN(m."cantidad") AS cantidad
+ const historic=items.filter(lot=>lot.cantidadRecibida==null);
+ const receipts=historic.length?await db.$queryRaw`SELECT ml."loteId", MIN(m."cantidad") AS cantidad
    FROM "MovimientoLote" ml JOIN "MovimientoInventario" m ON m."id"=ml."movimientoId"
    JOIN "Lote" l ON l."id"=ml."loteId" AND l."productoId"=m."productoId"
-   WHERE ml."loteId" IN (${Prisma.join(items.map(lot=>lot.id))})
+   WHERE ml."loteId" IN (${Prisma.join(historic.map(lot=>lot.id))})
      AND m."tipo"='entrada' AND m."motivo"=('Ingreso de lote ' || l."numero")
    GROUP BY ml."loteId" HAVING COUNT(*)=1`:[];
  const quantities=new Map(receipts.map(row=>[row.loteId,Number(row.cantidad)]));
- return {items:items.map(lot=>purchaseDetails(lot,quantities.get(lot.id)??null)),total,page,pageSize};
+ return {items:items.map(lot=>purchaseDetails(lot,lot.cantidadRecibida??quantities.get(lot.id)??null)),total,page,pageSize};
 }
 async function listMovements({page,pageSize,productoId}) {
  const where=productoId?{productoId}:{};
@@ -73,6 +74,8 @@ async function kardex({id,page,pageSize}){
         THEN CASE WHEN m."tipo"='venta' THEN 'Venta del pedido' ELSE 'Devolución del pedido' END
         ELSE MIN(m."motivo") END AS "motivo",
       ${fabricantes} AS "loteFabricante",
+      CASE WHEN COUNT(l."compraId")=COUNT(*) AND MIN(l."compraId")=MAX(l."compraId")
+        THEN MIN(l."compraId") END AS "compraId",
       CASE WHEN COUNT(DISTINCT l."numero")>1 OR (COUNT(l."numero")>0 AND COUNT(l."numero")<COUNT(*))
         THEN 'Varios lotes' ELSE MIN(l."numero") END AS "loteNumero",
       SUM(CASE WHEN m."tipo" IN ('entrada','devolucion') THEN m."cantidad" ELSE 0 END) AS entradas,
@@ -92,18 +95,58 @@ async function kardex({id,page,pageSize}){
  },serializable);
 }
 async function findProduct(tx,id){const product=await tx.producto.findFirst({where:{id,activo:true},include:{lotes:true}});if(!product)throw new AppError(404,'NOT_FOUND','El producto no está disponible.');return product;}
-async function createLot({productoId,numero,loteFabricante,vencimiento,cantidad,costoUnitario,proveedorId},actorId) {
+async function receiveLot(tx,{productoId,numero,loteFabricante,vencimiento,cantidad,costoUnitario},actorId,proveedorId,compraId=null,renglon=null) {
  numero=numero || 'INTERNO-'+randomUUID();
- return db.$transaction(async tx=> {
-  await findProduct(tx,productoId);
-  if(proveedorId && !await tx.proveedor.findFirst({where:{id:proveedorId,activo:true}}))throw new AppError(422,'SUPPLIER_UNAVAILABLE','Selecciona un proveedor activo.');
   if(vencimiento<ecuadorDay())throw new AppError(422,'LOT_EXPIRED','No puedes ingresar un lote vencido.');
   const changed=await tx.producto.updateMany({where:{id:productoId,activo:true,stock:{lte:100000-cantidad}},data:{stock:{increment:cantidad},...(proveedorId?{proveedorId}:{})}});
-  if(changed.count!==1)throw new AppError(409,'STOCK_LIMIT','El stock máximo permitido por producto es 100000 unidades.');
-  const lot=await tx.lote.create({data:{productoId,numero,loteFabricante,vencimiento,stock:cantidad,costoUnitario,proveedorId:proveedorId || null},include:relation});
+  if(changed.count!==1){
+   if(!await tx.producto.count({where:{id:productoId,activo:true}}))throw new AppError(404,'NOT_FOUND','El producto no está disponible.');
+   throw new AppError(409,'STOCK_LIMIT','El stock máximo permitido por producto es 100000 unidades.');
+  }
+  const lot=await tx.lote.create({data:{productoId,numero,loteFabricante,vencimiento,stock:cantidad,cantidadRecibida:cantidad,costoUnitario,proveedorId:proveedorId || null,compraId,renglon},include:relation});
   await tx.movimientoInventario.create({data:movementData({productoId,loteId:lot.id,actorId,tipo:'entrada',cantidad,motivo:'Ingreso de lote '+numero})});
   return purchaseDetails(lot,cantidad);
- },serializable);
+}
+const purchaseInclude={detalles:{include:relation,orderBy:{renglon:'asc'}}};
+function purchaseResult(header,repetida){
+ const detalles=header.detalles.map(lot=>purchaseDetails(lot,lot.cantidadRecibida));
+ return {repetida,data:{...header,detalles,totalCentavos:detalles.reduce((sum,lot)=>sum+lot.costoTotalCentavos,0)}};
+}
+function replayPurchase(header,{proveedorId,fecha,comprobante,detalles}){
+ const matches=header.proveedorId===proveedorId && header.fecha===fecha && header.comprobante===(comprobante??null) && detalles.length===header.detalles.length &&
+  detalles.every((line,i)=>{
+   const lot=header.detalles[i];
+   return line.productoId===lot.productoId && line.vencimiento===lot.vencimiento && line.cantidad===lot.cantidadRecibida && lot.costoUnitario.eq(line.costoUnitario) &&
+    (line.loteFabricante??null)===lot.loteFabricante && (!line.numero || line.numero===lot.numero);
+  });
+ if(!matches)throw new AppError(409,'PURCHASE_CHANGED','La solicitud ya se registró con otros datos. Revisa la compra.');
+ return purchaseResult(header,true);
+}
+async function createPurchase(input,actorId){
+ const {claveSolicitud:id,proveedorId,fecha,comprobante,detalles}=input;
+ const find=tx=>tx.compraProveedor.findUnique({where:{id},include:purchaseInclude});
+ try{
+  return await db.$transaction(async tx=>{
+   const existing=await find(tx);
+   if(existing)return replayPurchase(existing,input);
+   if(!await tx.proveedor.count({where:{id:proveedorId,activo:true}}))throw new AppError(422,'SUPPLIER_UNAVAILABLE','Selecciona un proveedor activo.');
+   const header=await tx.compraProveedor.create({data:{id,proveedorId,fecha,comprobante}});
+   const lots=[];
+   for(const [i,line] of detalles.entries())lots.push(await receiveLot(tx,line,actorId,proveedorId,id,i+1));
+   return purchaseResult({...header,detalles:lots},false);
+  },serializable);
+ }catch(error){
+  if(['P2002','P2034','P2028','P1008'].includes(error.code)){
+   const existing=await find(db);
+   if(existing)return replayPurchase(existing,input);
+  }
+  throw error;
+ }
+}
+async function createLot(input,actorId){
+ if(!input.proveedorId)return db.$transaction(tx=>receiveLot(tx,input,actorId,null),serializable);
+ const purchase=await createPurchase({claveSolicitud:randomUUID(),fecha:ecuadorDay(),proveedorId:input.proveedorId,detalles:[input]},actorId);
+ return purchase.data.detalles[0];
 }
 async function assignLotSupplier({id,proveedorId}){
  return db.$transaction(async tx=>{
@@ -168,4 +211,4 @@ async function restore(tx,details,pedidoId,actorId) {
   if(remaining>0)await tx.movimientoInventario.create({data:{productoId:line.productoId,pedidoId,actorId,tipo:'devolucion',cantidad:remaining,motivo:'Devolución sin lote por cancelación del pedido'}});
  }
 }
-module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,lotLedger,listLots,listMovements,kardex,createLot,assignLotSupplier,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};
+module.exports={ecuadorDay,sellableStock,trackedStock,lastPurchasePrice,lastManufacturerLot,lotLedger,listLots,listMovements,kardex,createLot,createPurchase,assignLotSupplier,adjust,reserve,saleMovements,restore,serializable,movementSelect,movementDto};

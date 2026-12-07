@@ -224,6 +224,7 @@ model ConfiguracionFiscal {
 }
 
 model Proveedor {
+  compras CompraProveedor[]
   productos Producto[]
   id String @id @default(uuid())
   nombre String
@@ -237,7 +238,22 @@ model Proveedor {
   lotes Lote[]
 }
 
+model CompraProveedor {
+  id String @id
+  proveedorId String
+  proveedor Proveedor @relation(fields: [proveedorId], references: [id], onDelete: Restrict)
+  fecha String
+  comprobante String?
+  detalles Lote[]
+  @@unique([proveedorId, comprobante])
+}
+
 model Lote {
+  compraId String?
+  compra CompraProveedor? @relation(fields: [compraId], references: [id], onDelete: Restrict)
+  renglon Int?
+  cantidadRecibida Int?
+  @@unique([compraId, renglon])
   id String @id @default(uuid())
   productoId String
   producto Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)

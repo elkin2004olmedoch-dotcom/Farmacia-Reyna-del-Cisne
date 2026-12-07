@@ -11,7 +11,7 @@ const adminWrites=new Map([
   ['POST /api/admin/imagenes','image.upload'],['POST /api/admin/configuracion/fiscal','fiscal.configuration.create'],
   ['POST /api/admin/proveedores','supplier.create'],['PUT /api/admin/proveedores/:id','supplier.update'],
   ['PATCH /api/admin/proveedores/:id','supplier.update'],['DELETE /api/admin/proveedores/:id','supplier.deactivate'],
-  ['POST /api/admin/lotes','inventory.lot.create'],['POST /api/admin/inventario/ajustes','inventory.adjust'],
+  ['POST /api/admin/compras','inventory.purchase.create'],['POST /api/admin/lotes','inventory.lot.create'],['POST /api/admin/inventario/ajustes','inventory.adjust'],
   ['PUT /api/admin/lotes/:id/proveedor','inventory.lot.supplier'],
   ['PUT /api/pedidos/:id/estado','order.status.update'],
   ['POST /api/pedidos/:id/pago/payphone','payment.start'],
@@ -20,6 +20,7 @@ const adminWrites=new Map([
   ['POST /api/admin/zonas-entrega','delivery.zone.create'],['PUT /api/admin/zonas-entrega/:id','delivery.zone.update'],
   ['POST /api/admin/repartidores','delivery.courier.create'],['PUT /api/admin/repartidores/:id','delivery.courier.update'],
   ['POST /api/entregas/asignar','delivery.assign'],['PUT /api/entregas/:id/estado','delivery.state.update'],
+  ['POST /api/entregas/:id/ruta','delivery.route.update'],
   ['POST /api/entregas/:id/incidencias','delivery.incident.create'],['PUT /api/entregas/:id/incidencias/:incidenciaId','delivery.incident.resolve'],
 ]);
 module.exports = function logger(req,res,next) {
@@ -43,7 +44,8 @@ module.exports = function logger(req,res,next) {
     const template=typeof req.route?.path==='string'?req.route.path:'';
     // Express restores baseUrl while propagating errors; registered templates remain available.
     const route=template.startsWith('/api/')?template:'/api'+template;
-    const action=adminWrites.get(req.method+' '+route);
+    const operation=adminWrites.get(req.method+' '+route);
+    const action=operation==='inventory.purchase.create' && res.statusCode===200?'inventory.purchase.replay':operation;
     if(action && req.user?.role==='admin'){void require('../models/admin-audit.cjs').record({actorId:req.user.id,accion:action,ruta:route,status:res.statusCode}).catch(()=>console.error(JSON.stringify({event:'admin_audit_failed',requestId:req.id})));console.info(JSON.stringify({level:'info',event:'admin_write',at:new Date().toISOString(),requestId:req.id,actorId:req.user.id,action,route,status:res.statusCode}));}
   });
   next();

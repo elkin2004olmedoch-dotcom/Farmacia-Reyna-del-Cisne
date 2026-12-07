@@ -29,6 +29,18 @@ test('PostgreSQL aislado conserva relaciones y comprueba PATCH, advertencias, re
  const consultation={nombre:'Consulta PostgreSQL',precio:0,stock:0,categoria:'medicamentos',tipoProducto:'medicamento',soloConsulta:true,descripcion:'Referencia sintética para consulta',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase sintético'};
  const reference=(await request.post('/api/productos').set(headers).send({...consultation,proveedorId:supplier.id}).expect(201)).body.data;
  assert.equal(reference.proveedorId,supplier.id);
+ const receiptProduct=await db.producto.create({data:{...consultation,categoria:'cuidado',nombre:'Producto prueba de recepción'}});
+ const purchasePath='/api/admin/compras',line={productoId:receiptProduct.id,vencimiento:'2090-01-01',cantidad:3,costoUnitario:1.15};
+ const purchase={claveSolicitud:randomUUID(),proveedorId:supplier.id,fecha:'2026-01-10',detalles:[line,{...line,cantidad:2,costoUnitario:0.29}]};
+ const submit=data=>request.post(purchasePath).set(headers).send(data);
+ await submit({...purchase,detalles:[line,{...line,productoId:'inexistente'}]}).expect(404);
+ const results=await Promise.all([submit(purchase),submit(purchase)]);
+ assert.deepEqual(results.map(result=>result.status).sort(),[200,201]);
+ assert.ok(results.every(result=>result.body.data.totalCentavos===403));
+ assert.equal(await db.movimientoInventario.count({where:{productoId:receiptProduct.id}}),2);
+ assert.equal((await db.producto.findUnique({where:{id:receiptProduct.id}})).stock,5);
+ const purchaseLedger=(await request.get('/api/admin/kardex/'+receiptProduct.id).set(headers).expect(200)).body.data;
+ assert.ok(purchaseLedger.items.every(row=>row.compraId===purchase.claveSolicitud));
  const stored=(await request.get('/api/admin/tablas/productos/'+reference.id).set(headers).expect(200)).body.data.item;
  assert.equal(stored.proveedorNombre,'Proveedor actualizado');
  const lotInput={productoId:product.id,proveedorId:supplier.id,numero:'COMPRA-PG',vencimiento:'2090-01-01',cantidad:3,costoUnitario:1.15};

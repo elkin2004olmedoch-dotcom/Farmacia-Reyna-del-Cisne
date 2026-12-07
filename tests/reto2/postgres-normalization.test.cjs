@@ -19,15 +19,16 @@ test('PostgreSQL aislado migra019 sin perder lotes o códigos y protege consumo 
  const schema=path.join(directory,'schema.prisma');
  const name='202611230019_relational_normalization';
  fs.copyFileSync(path.join(source,'schema.prisma'),schema);
- fs.cpSync(path.join(source,'migrations'),path.join(directory,'migrations'),{recursive:true,filter:file=>!file.includes(name)});
+ const migrations=path.join(source,'migrations'),staged=path.join(directory,'migrations');
+ fs.cpSync(migrations,staged,{recursive:true,filter:file=>!/^\d{12}_/.test(path.basename(file))||path.basename(file)<name});
  const env={};for(const key of ['SystemRoot','PATH','Path','TEMP','TMP','USERPROFILE','LOCALAPPDATA','NODE_OPTIONS'])if(process.env[key])env[key]=process.env[key];
  Object.assign(env,{NODE_ENV:'test',DATABASE_URL:url.href,JWT_SECRET:randomBytes(48).toString('hex'),CORS_ORIGIN:'http://localhost:3000',IMAGE_STORAGE:'local',EMAIL_VERIFICATION_ENABLED:'false',CUSTOMER_REGISTRATION_REQUIRE_EMAIL:'false'});
  const migrate=()=>execFileSync(process.execPath,['node_modules/prisma/build/index.js','migrate','deploy','--schema',schema],{env,stdio:'pipe',windowsHide:true});
  migrate();const db=new PrismaClient({datasources:{db:{url:url.href}}});
  t.after(async()=>{await db.$disconnect();await control.$disconnect();});
  const user=await db.usuario.create({data:{nombre:'Administrador SQL',email:'normal-pg@example.ec',telefono:'+593991234567',passwordHash:'synthetic',role:'admin'}});
- const product=await db.producto.create({data:{nombre:'Producto SQL',precio:5,stock:10,categoria:'cuidado',descripcion:'Producto sintético',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase'}});
- const lot=await db.lote.create({data:{productoId:product.id,numero:'NORMAL-PG',vencimiento:'2090-01-01',stock:2,costoUnitario:1}});
+ const product=await db.producto.create({data:{nombre:'Producto SQL',precio:5,stock:10,categoria:'cuidado',descripcion:'Producto sintético',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase'},select:{id:true}});
+ const lot=await db.lote.create({data:{productoId:product.id,numero:'NORMAL-PG',vencimiento:'2090-01-01',stock:2,costoUnitario:1},select:{id:true}});
  await db.$executeRaw`INSERT INTO "MovimientoInventario" ("id","productoId","loteId","tipo","cantidad","motivo") VALUES ('normal-pg-movement',${product.id},${lot.id},'entrada',2,'Ingreso de lote histórico')`;
  const codes=['a'.repeat(20),'b'.repeat(20)],hashes=codes.map(code=>createHash('sha256').update(code).digest('hex'));
  await db.$executeRaw`INSERT INTO "AdminMfa" ("usuarioId","secretCipher","enabled","recoveryHashes") VALUES (${user.id},'synthetic-cipher',true,${JSON.stringify(hashes)})`;
@@ -47,7 +48,7 @@ test('PostgreSQL aislado migra019 sin perder lotes o códigos y protege consumo 
    const rows=await tx.$queryRawUnsafe(...args);
    if(args[0].includes('pg_catalog.pg_tables')&&!concurrentWrite){
     assert.equal((await tx.$queryRawUnsafe('SHOW transaction_read_only'))[0].transaction_read_only,'on');
-    await db.producto.update({where:{id:product.id},data:{precio:6}});concurrentWrite=true;
+    await db.producto.update({where:{id:product.id},data:{precio:6},select:{id:true}});concurrentWrite=true;
    }
    return rows;
   }});
@@ -55,7 +56,7 @@ test('PostgreSQL aislado migra019 sin perder lotes o códigos y protege consumo 
  const saved=await snapshotPostgres({client:consistentClient,env:backupEnv,fetch:storage});
  const restored=decryptSnapshot(ciphertext,cipherKey);
  assert.equal(concurrentWrite,true);assert.equal(saved.counts.Producto,1);
- assert.equal(Number(JSON.parse(restored.tables.Producto[0]).precio),5);assert.equal(Number((await db.producto.findUnique({where:{id:product.id}})).precio),6);
+ assert.equal(Number(JSON.parse(restored.tables.Producto[0]).precio),5);assert.equal(Number((await db.producto.findUnique({where:{id:product.id},select:{precio:true}})).precio),6);
  assert.equal(JSON.parse(restored.tables.MovimientoInventario[0]).loteId,lot.id);
  assert.deepEqual(JSON.parse(JSON.parse(restored.tables.AdminMfa[0]).recoveryHashes),hashes);
  assert.equal(restored.tables.MovimientoLote,undefined);assert.equal(restored.tables.AdminMfaRecuperacion,undefined);
@@ -68,6 +69,9 @@ test('PostgreSQL aislado migra019 sin perder lotes o códigos y protege consumo 
  assert.equal((await db.$queryRaw`SELECT "recoveryHashes" FROM "AdminMfa" WHERE "usuarioId"=${user.id}`)[0].recoveryHashes,'["invalid-hash"]');
  await db.$executeRaw`UPDATE "AdminMfa" SET "recoveryHashes"=${JSON.stringify(hashes)} WHERE "usuarioId"=${user.id}`;
  execFileSync(process.execPath,['node_modules/prisma/build/index.js','migrate','resolve','--rolled-back',name,'--schema',schema],{env,stdio:'pipe',windowsHide:true});
+ migrate();
+ // After proving the historical transition, exercise the current application against its full schema.
+ fs.cpSync(migrations,staged,{recursive:true});
  migrate();
  const savedNetworkCalls=networkCalls;
  assert.deepEqual(await snapshotPostgres({client:db,env:backupEnv,fetch:storage}),{skipped:true,reason:'already-applied'});

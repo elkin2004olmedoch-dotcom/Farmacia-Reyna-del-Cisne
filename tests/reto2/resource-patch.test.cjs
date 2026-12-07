@@ -18,6 +18,37 @@ before(async()=>{
 });
 after(()=>fixture.close());
 
+test('una compra agrupa renglones por proveedor, revierte errores y recibe una sola vez cada lote',async()=>{
+ const vendor=await supplier(),url='/api/admin/compras';
+ const item=await db.producto.create({data:{nombre:'Recepción con renglones',precio:2,stock:0,categoria:'cuidado',descripcion:'Artículo sintético independiente',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase de prueba'}});
+ const header={claveSolicitud:randomUUID(),proveedorId:vendor.id,fecha:'2026-01-10',comprobante:'REM-001'};
+ const line={productoId:item.id,vencimiento:'2090-01-01',cantidad:3,costoUnitario:1.15};
+ const detalles=[line,{...line,cantidad:2,costoUnitario:0.29}];
+ const purchase={...header,detalles};
+ const post=body=>authorize(api.post(url)).send(body);
+ const stock=async()=>(await db.producto.findUniqueOrThrow({where:{id:item.id}})).stock;
+ const initial=await stock();
+ await authorize(api.post(url),user).send(purchase).expect(403);
+ await post({...purchase,detalles:[line,{...line,productoId:'producto-ausente'}]}).expect(404);
+ assert.equal(await stock(),initial);
+ const first=(await post(purchase).expect(201)).body.data;
+ assert.equal(first.totalCentavos,403);
+ assert.equal((await authorize(api.get('/api/admin/lotes/precio-compra')).query({productoId:item.id,proveedorId:vendor.id}).expect(200)).body.data.costoUnitario,'0.29');
+ assert.deepEqual(first.detalles.map(row=>row.costoTotalCentavos),[345,58]);
+ assert.ok(first.detalles.every(row=>row.compraId===first.id && row.proveedorId===vendor.id));
+ assert.equal((await post(purchase).expect(200)).body.data.id,first.id);
+ await post({...purchase,detalles:[line]}).expect(409);
+ await post({...purchase,claveSolicitud:randomUUID()}).expect(409);
+ assert.equal(await stock(),initial+5);
+ for(const lot of first.detalles){
+  const result=(await authorize(api.get('/api/admin/kardex')).query({tipo:'referencia',codigo:lot.numero}).expect(200)).body.data;
+  assert.deepEqual([result[0].entradas,result[0].saldo],[lot.cantidadRecibida,lot.cantidadRecibida]);
+ }
+ const ledger=(await authorize(api.get('/api/admin/kardex/'+item.id)).expect(200)).body.data;
+ assert.equal(ledger.items.filter(row=>row.compraId===first.id).length,2);
+ assert.equal(ledger.items[0].saldo,initial+5);
+});
+
 test('precio automático por producto y proveedor toma la última recepción y respeta un costo cero',async()=>{
  const vendor=await supplier(),pair={productoId:product.id,proveedorId:vendor.id};
  const endpoint='/api/admin/lotes/precio-compra';

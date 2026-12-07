@@ -17,6 +17,10 @@ function resource(key,label,model,columns,{select,manage,options,format}={}){
  };
 }
 const resources=[
+ resource('compras-proveedor','Compras a proveedores','CompraProveedor',[['id','Compra'],['fecha','Fecha'],['proveedor','Proveedor'],['comprobante','Comprobante'],['total','Total (USD)']],{
+  select:{id:true,fecha:true,comprobante:true,proveedor:{select:{nombre:true}},detalles:{select:{cantidadRecibida:true,costoUnitario:true}}},
+  format:({proveedor,detalles,...row})=>({...row,proveedor:proveedor.nombre,total:detalles.reduce((total,lot)=>total.plus(lot.costoUnitario.mul(lot.cantidadRecibida)),new Prisma.Decimal(0)).toFixed(2)}),
+  manage:'admin.html?tabla=lotes'}),
  resource('roles','Roles','Rol',[['id','Código'],['nombre','Nombre']]),
  resource('usuario-rol','Roles de usuarios','UsuarioRol',[['usuarioId','ID del usuario'],['rolId','Código del rol']],{manage:'admin.html?tabla=usuarios'}),
  resource('productos','Productos','Producto',[['id','ID'],['nombre','Nombre'],['categoria','Categoría'],['precio','Precio base'],['proveedorNombre','Proveedor habitual'],['stock','Stock registrado'],['soloConsulta','Solo consulta'],['activo','Activo']],{select:{...scalarSelect(productFields),proveedorId:true,proveedor:{select:{nombre:true}}},format:({proveedor,...row})=>({...row,proveedorNombre:proveedor?.nombre??null}),manage:'admin.html?tabla=productos'}),

@@ -43,7 +43,8 @@ function fixture(uploaded=false){
     semilla:[{id:'catalogo-inicial-v1',createdAt}],
     configuracionFiscal:[{...INITIAL_FISCAL,inicioVigencia:new Date(INITIAL_FISCAL.inicioVigencia),createdAt,updatedAt}],
     proveedor:[{id:'proveedor-original',nombre:'Proveedor privado',ruc:'0102030400001',email:privateEmail,telefono:'+593979275988',direccion:'Domicilio privado',activo:true,createdAt,updatedAt}],
-    lote:[{id:'lote-original',productoId:'producto-original',numero:'LOTE-01',vencimiento:'2035-12-31',stock:2,costoUnitario:new Prisma.Decimal('2.15'),proveedorId:'proveedor-original',createdAt,updatedAt}],
+    compraProveedor:[{id:'compra-original',proveedorId:'proveedor-original',fecha:'2026-01-10',comprobante:'REC-001'}],
+    lote:[{id:'lote-original',compraId:'compra-original',renglon:1,cantidadRecibida:3,productoId:'producto-original',numero:'LOTE-01',vencimiento:'2035-12-31',stock:2,costoUnitario:new Prisma.Decimal('2.15'),proveedorId:'proveedor-original',createdAt,updatedAt}],
     pedidoDetalleLote:[{id:'asignacion-original',detalleId:'detalle-original',loteId:'lote-original',cantidad:1}],
     movimientoInventario:[{id:'movimiento-original',productoId:'producto-original',actorId:'cliente-original',pedidoId:'pedido-original',tipo:'venta',cantidad:1,motivo:'Reserva original del pedido',createdAt}],
     movimientoLote:[{movimientoId:'movimiento-original',loteId:'lote-original'}],
@@ -109,6 +110,7 @@ test('el importador cubre todos los modelos Prisma y no omite futuras entidades 
  // La migración siembra Rol y el alta de Usuario genera UsuarioRol en el destino.
  assert.deepEqual([...MODELS,'rol','usuarioRol'].sort(),names.sort());
  assert.ok(MODELS.indexOf('proveedor')<MODELS.indexOf('producto'));
+ assert.ok(MODELS.indexOf('proveedor')<MODELS.indexOf('compraProveedor') && MODELS.indexOf('compraProveedor')<MODELS.indexOf('lote'));
 });
 
 test('verificaciones se cuentan sin transferir hashes y los usuarios conservan el bloqueo o su fecha verificada',async()=>{

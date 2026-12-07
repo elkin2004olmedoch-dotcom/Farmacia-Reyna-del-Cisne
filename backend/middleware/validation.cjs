@@ -73,11 +73,24 @@ const supplierFields=['nombre','ruc','email','telefono','direccion','activo'];
 const supplier=[only(supplierFields),text('nombre',2,120),body('ruc').isString().bail().trim().custom(ec.validRuc),body('email').isString().bail().trim().toLowerCase().custom(ec.validEmail),body('telefono').isString().bail().custom(ec.normalizePhone).customSanitizer(ec.normalizePhone),text('direccion',8,200).custom(value=>/\p{L}/u.test(value)),body('activo').isBoolean({strict:true})];
 const identifier=field=>body(field).isString().matches(/^[a-z0-9][a-z0-9-]{0,79}$/);
 const quantity=body('cantidad').isInt({min:1,max:100000}).bail().custom(v=>typeof v==='number');
-const lot=[only(['productoId','numero','loteFabricante','vencimiento','cantidad','costoUnitario','proveedorId']),identifier('productoId'),text('numero',1,80).optional(),manufacturerCode(body('loteFabricante').optional()),body('vencimiento').isString().bail().matches(/^\d{4}-\d{2}-\d{2}$/).bail().custom(v=>new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v && v>=require('../models/inventario.cjs').ecuadorDay()).withMessage('Usa una fecha de vencimiento real, vigente en Ecuador.'),quantity,body('costoUnitario').isFloat({min:0,max:100000}).bail().custom(v=>typeof v==='number' && Math.abs(v*100-Math.round(v*100))<1e-8),supplierReference()];
+const realDay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
+const lotFields=['productoId','numero','loteFabricante','vencimiento','cantidad','costoUnitario'];
+function lotRules(prefix=''){
+ return [identifier(prefix+'productoId'),text(prefix+'numero',1,80).optional(),manufacturerCode(body(prefix+'loteFabricante').optional()),
+  body(prefix+'vencimiento').isString().bail().custom(realDay).withMessage('Usa una fecha de vencimiento real.'),
+  body(prefix+'cantidad').custom(v=>Number.isInteger(v) && v>=1 && v<=100000),
+  body(prefix+'costoUnitario').custom(v=>typeof v==='number' && v>=0 && v<=100000 && Number(v.toFixed(2))===v)];
+}
+const lot=[only([...lotFields,'proveedorId']),...lotRules(),supplierReference()];
+const purchase=[only(['claveSolicitud','proveedorId','fecha','comprobante','detalles']),body('claveSolicitud').isUUID(),identifier('proveedorId'),
+ body('fecha').isString().bail().custom(realDay).bail().custom(v=>v<=require('../models/inventario.cjs').ecuadorDay()).withMessage('La fecha de compra no puede ser futura.'),
+ manufacturerCode(body('comprobante').optional()).customSanitizer(v=>v.toUpperCase()),
+ body('detalles').isArray({min:1,max:50}).bail().custom(lines=>lines.every(line=>line && typeof line==='object' && !Array.isArray(line) && Object.keys(line).every(key=>lotFields.includes(key)))),
+ ...lotRules('detalles.*.'),validated];
 const adjustment=[only(['productoId','loteId','tipo','cantidad','motivo']),identifier('productoId'),body('loteId').optional().custom(v=>v===null || typeof v==='string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(v)),body('tipo').isIn(['entrada','salida']),quantity,text('motivo',8,300)];
 const purchasePrice=[query('productoId').isString().bail().matches(/^[a-z0-9][a-z0-9-]{0,79}$/),query('proveedorId').optional().isString().bail().matches(/^[a-z0-9][a-z0-9-]{0,79}$/),validated];
 const inventoryPagination=[query('productoId').optional().isString().matches(/^[a-z0-9][a-z0-9-]{0,79}$/),...pagination];
 const fiscal=[only(['tarifaGeneral','inicioVigencia','referenciaNormativa']),body('tarifaGeneral').isInt().bail().custom(v=>typeof v==='number' && [13,14,15].includes(v)),timestamp('inicioVigencia'),body('inicioVigencia').custom(v=>Date.parse(v)>=Date.parse('2024-04-01T05:00:00Z') && Date.parse(v)<=Date.now()+10*366*86400000).withMessage('Usa una vigencia desde abril de 2024 y dentro de los próximos diez años.'),text('referenciaNormativa',8,300)];
 const ledgerFilter=[manufacturerCode(query('codigo')),query('tipo').optional().isIn(['referencia','fabricante']),validated];
 const lotSupplier=[only(['proveedorId']),identifier('proveedorId'),validated];
-module.exports={lotSupplier,ledgerFilter,register,login,resetPassword,verifyEmail,resendVerification,profile,id,pagination,catalog,suggestions,product,productUpdate,productPatch,productFields,order,orderStatus,orderCancellation,promotion,promotionFields,supplier,supplierFields,lot,adjustment,purchasePrice,inventoryPagination,fiscal,validated,plain,validGtin};
+module.exports={purchase,lotSupplier,ledgerFilter,register,login,resetPassword,verifyEmail,resendVerification,profile,id,pagination,catalog,suggestions,product,productUpdate,productPatch,productFields,order,orderStatus,orderCancellation,promotion,promotionFields,supplier,supplierFields,lot,adjustment,purchasePrice,inventoryPagination,fiscal,validated,plain,validGtin};
