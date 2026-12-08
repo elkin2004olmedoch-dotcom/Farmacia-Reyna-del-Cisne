@@ -80,7 +80,7 @@ function productFollowup(question){
   if(form)return {kind:'variante',form:form[1].replace(/s$/,'').replace(/^gota$/,'gotas')};
   const strength=words.match(/^(?:(?:hay|tienen|viene|lo tienen) de )?(\d{1,5}(?:[,.]\d+)?)(?:\s*(mg|ml|mcg|g))?$/);
   if(strength)return {kind:'variante',number:strength[1],strength:strength[2]?strength[1]+' '+strength[2]:null};
-  if(asksAboutLastProduct(question)||/^(?:ahora|(?:su |la |el )?(?:presentacion|principio activo|precio|stock))$/.test(words))return {kind:'ficha'};
+  if(asksAboutLastProduct(question)||/^(?:ahora|(?:su |la |el )?(?:presentacion|principio activo|precio|stock)|(?:que|cual es su) (?:presentacion|concentracion|principio activo)(?: tiene)?)$/.test(words))return {kind:'ficha'};
   return null;
 }
 
@@ -138,6 +138,24 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       return reply([guidance,...(publicOptions.length?['En el catálogo de la farmacia:',...publicOptions.map(describe)]:[])].join('\n'),'salud');
     }
     if(health.test(value))return reply(answers.salud,'salud');
+    const words=value.replace(/[¿?¡!.,]/g,' ').replace(/\s+/g,' ').trim().replace(/^y /,'');
+    if(/^(?:donde (?:esta|queda|se encuentra) (?:la|su) (?:tienda|farmacia|sucursal|local)|donde estan(?: ubicados)?|cual es (?:su|la) direccion)$/.test(words))return reply(answers.ubicacion,'ubicacion');
+    const stockQuery=words.match(/^cuant[oa]s?(?: unidades| existencias)? (?:de (.+?) (?:hay|quedan|tienen)|(?:hay|quedan|tienen)(?: (?:de|del) (.+))?)$/);
+    if(stockQuery){
+      const term=stockQuery[1]||stockQuery[2];
+      let approximate=false;
+      if(term){
+        const found=await products(cleanQuery(term));
+        cards=found.items.slice(0,3);approximate=found.aproximadas;
+      }else if(previous==='producto'&&referencia){
+        const product=await findProduct(referencia);if(product)cards=[product];
+      }
+      if(!cards.length)return reply(term?'No encontré ese producto. ¿Con qué otro nombre lo conoces?':'¿De qué producto quieres saber las existencias? Dime el nombre y la presentación.','producto');
+      if(cards.length===1&&!approximate)nextReference=cards[0].id;
+      const lines=cards.map(p=>p.nombre+' · '+(p.soloConsulta?'Consulta la disponibilidad con la farmacia.':p.stock===1?'1 unidad disponible.':p.stock+' unidades disponibles.'));
+      if(approximate)lines.unshift('Encontré nombres parecidos. Revisa la presentación:');
+      return reply(lines.join('\n'),'producto');
+    }
     const social=socialReply(question);
     if(social){nextReference=referencia||null;return reply(social,previous||'otro');}
     const service=serviceReply(question,previous);

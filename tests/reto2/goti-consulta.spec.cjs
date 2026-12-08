@@ -1,4 +1,19 @@
 const {test,expect}=require('./browser-fixture.cjs');
+test('Goti consulta las existencias de la ficha abierta y enlaza la ubicación',async({page})=>{
+  await page.goto('/producto.html?id=solar');
+  const {data:product}=await (await page.request.get('/api/productos/solar')).json();
+  const goti=page.locator('farmacia-mascota');
+  await goti.locator('#launcher').click();
+  const input=goti.locator('#input');
+  await input.fill('¿Cuántas unidades hay?');
+  await input.press('Enter');
+  await expect(goti.getByRole('log')).toContainText(product.stock+' '+(product.stock===1?'unidad disponible':'unidades disponibles'));
+  await expect(goti.locator('.companion-card').first()).toContainText(product.nombre);
+  await input.fill('¿Dónde está la tienda?');
+  await input.press('Enter');
+  await expect(goti.getByRole('log')).toContainText('Puerto Quito');
+  await expect(goti.getByRole('link',{name:'Ver ubicación'})).toHaveAttribute('href','index.html#ubicacion');
+});
 test('Goti responde a una pregunta coloquial en la tienda y conserva las órdenes locales',async({page})=>{
   await page.goto('/catalogo.html');
   const goti=page.locator('farmacia-mascota');

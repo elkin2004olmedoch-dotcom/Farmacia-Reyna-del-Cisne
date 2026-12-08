@@ -47,7 +47,9 @@ export async function mascotaController({administration=false,courier=false,solo
   document.querySelector('a.skip-link')?.after(shortcut);
   let returnFocus=find('#launcher');
   shortcut.addEventListener('click',()=>open(true,shortcut));
-  let previousTopic=null,reference=null,topicHistory=[];
+  const pageProduct=pageContext()==='product'?new URLSearchParams(location.search).get('id'):null;
+  let reference=pageProduct&&/^[a-z0-9-]{1,80}$/i.test(pageProduct)?pageProduct:null;
+  let previousTopic=reference?'producto':null,topicHistory=[];
   const canvas=find('#canvas');let context;try{context=canvas.getContext('2d');}catch{context=null;}
   // SVG keeps the same atlas and animation usable when Canvas is unavailable.
   const ns='http://www.w3.org/2000/svg',fallback=document.createElementNS(ns,'svg'),crop=document.createElementNS(ns,'svg'),portrait=document.createElementNS(ns,'image');

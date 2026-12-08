@@ -6,6 +6,26 @@ const generated=plan=>({status:'completed',output_text:JSON.stringify(plan)});
 const item={id:'p1',nombre:'Producto A',principioActivo:'Paracetamol',presentacion:'Caja',precio:1.4,stock:2,requiereReceta:false,proveedorId:'privado'};
 const withKey=options=>createConsultation({key:'test',products:async()=>({items:[]}),...options});
 
+test('contesta existencias de la ficha actual y distingue una unidad, agotado y sólo consulta',async()=>{
+  let product={...item,stock:1};
+  const consult=createConsultation({key:'',products:async q=>({items:q==='eucerin'?[product]:[]}),findProduct:async id=>id===item.id?product:null});
+  const first=await run(consult,'¿Cuántas unidades de Eucerin hay?');
+  assert.equal(first.referencia,item.id);assert.match(first.texto,/1 unidad disponible/);
+  const context={temaAnterior:'producto',referencia:item.id};
+  product={...product,stock:0};
+  assert.match((await run(consult,'¿Y cuántas quedan?',context)).texto,/0 unidades|agotado/i);
+  product={...product,soloConsulta:true,stock:88};
+  const unknown=await run(consult,'¿Cuántas unidades hay?',context);
+  assert.match(unknown.texto,/consult|confirmar/i);assert.doesNotMatch(unknown.texto,/88|agotado/i);
+  assert.match((await run(consult,'¿Cuántas unidades hay?')).texto,/qué producto/i);
+});
+
+test('responde ubicación y datos de la presentación con el servicio de lenguaje desconectado',async()=>{
+  const consult=createConsultation({key:'',products:async()=>({items:[]}),findProduct:async()=>item});
+  assert.match((await run(consult,'¿Dónde está la tienda?')).texto,/Consulab.*Puerto Quito/);
+  assert.match((await run(consult,'¿Qué presentación tiene?',{temaAnterior:'producto',referencia:item.id})).texto,/Caja/);
+});
+
 test('interpreta dos temas coloquiales y solo devuelve información propia',async()=>{
   const consult=withKey({generate:async request=>{
     assert.equal(request.model,'gemini-3.5-flash-lite');
