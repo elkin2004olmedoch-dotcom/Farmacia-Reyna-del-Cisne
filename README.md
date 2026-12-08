@@ -2,6 +2,8 @@
 
 ## Enlaces del proyecto
 
+### 1. Recorrido del aula por reto
+
 | Enlace | Qué puedes ver |
 | --- | --- |
 | [Reto 1 · tienda estática](https://farmacia-reina-del-cisne-aula.onrender.com/reto1/index.html) | Portada original, catálogo JSON y carrito guardado en el navegador. |
@@ -11,19 +13,40 @@
 | [Kárdex del aula](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex) | Entradas, salidas y saldo por referencia interna, lote del fabricante o producto. Desde Compras por lote puedes abrir la referencia directamente. Requiere acceso administrativo. |
 | [Logs de administración](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=auditoria) | Acciones por administrador y cambios por tabla, con fecha de Ecuador. |
 | [Reto 3 · proveedores en Ember](https://farmacia-reina-del-cisne-aula.onrender.com/reto3.html#/proveedores) | Acceso por rol, alta, edición y baja lógica de proveedores. |
+
+### 2. Cómo guarda Ember un proveedor
+
+| Enlace | Qué puedes ver |
+| --- | --- |
 | [MVC en Ember · Vista](./frontend/reto3/templates/components/supplier-form.hbs#L1) | El formulario muestra los datos del proveedor. Al pulsar **Guardar**, se ejecuta la acción que recibe como `@save`. |
 | [Conexión entre la vista y el controlador](./frontend/reto3/templates/proveedores.hbs#L7) | La pantalla de proveedores pasa la acción del controlador al formulario mediante `@save={{this.save}}`. |
 | [MVC en Ember · Controlador](./frontend/reto3/controllers.js#L110-L123) | La acción `save` valida el formulario. Si encuentra un error, enfoca el campo que debe corregirse. Si los datos son válidos, llama al modelo. |
 | [MVC en Ember · Modelo](./frontend/reto3/models/suppliers.mjs#L9-L21) | El modelo prepara los campos del proveedor y usa el [cliente de la API](./src/models/admin.js#L24) para crear el registro con `POST` o editarlo con `PUT`. |
+
+### 3. API REST y manejo de errores
+
+| Enlace | Qué puedes ver |
+| --- | --- |
 | [API REST · Implementación del CRUD de proveedores](./backend/routes/index.cjs#L78-L83) | El backend usa JavaScript con Node.js y Express. Estas rutas comprueban la sesión y el rol antes de consultar, crear, editar o dar de baja proveedores. Prisma conecta el backend con la base de datos. |
 | [API REST · Ver un producto en JSON](https://farmacia-reina-del-cisne-aula.onrender.com/api/productos/solar) | Consulta pública de la ficha de Eucerin. |
 | [API REST · Dónde se devuelve un error en JSON](./backend/middleware/errors.cjs#L17) | Si falta la sesión, el [control de acceso genera el error 401](./backend/middleware/auth.cjs#L11). El manejador devuelve el estado HTTP, el código, el mensaje y el identificador de la petición. |
+
+### 4. Evidencia y código del proyecto
+
+| Enlace | Qué puedes ver |
+| --- | --- |
 | [Informe técnico del Reto 3](docs/INFORME-RETO-3.pdf) | Arquitectura, pruebas de compras e inventario, capturas del aula y guía para la defensa. |
 | [Frontend · frontend/](./frontend/) | Plantillas de las pantallas y generador del sitio. |
 | [Código del navegador · src/](./src/) | HTML publicado, estilos, modelos, vistas y controladores del cliente. |
 | [Código del backend · backend/](./backend/) | Servidor Express, rutas de la API, permisos y acceso a la base de datos. |
-| [Abrir Supabase](https://supabase.com/dashboard/org/chodapgnhwgcvaszlngq) | Panel de la organización. Selecciona el proyecto de la farmacia para consultar sus tablas y relaciones. Requiere acceso a la organización. |
+| [Resultados de las pruebas de la defensa](https://github.com/elkin2004olmedoch-dotcom/Farmacia-Reyna-del-Cisne/actions/runs/47981228125) | Verificación automatizada de la versión presentada. |
+
+### 5. Paneles de alojamiento y base de datos
+
+| Enlace | Qué puedes ver |
+| --- | --- |
 | [Abrir el servicio de la farmacia en Render](https://dashboard.render.com/web/srv-db5sg2ss728c738t3n6g) | Panel del backend principal con el estado y el historial de despliegues. Requiere acceso al servicio. |
+| [Abrir Supabase](https://supabase.com/dashboard/org/chodapgnhwgcvaszlngq) | Panel de la organización. Selecciona el proyecto de la farmacia para consultar sus tablas y relaciones. Requiere acceso a la organización. |
 
 Tienda y gestión farmacéutica con sede en Puerto Quito y cobertura configurable en Ecuador: catálogo, carrito, pedidos, administración y reparto. Conserva la identidad crema/vino, el logo y una mascota animada compartida por clientes y administración.
 
