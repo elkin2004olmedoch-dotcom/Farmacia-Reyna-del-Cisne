@@ -15,7 +15,8 @@ export function createProxy(send=fetch){return async(request,env)=>{
  const own=(request.headers.get('Cookie')||'').split(';').map(v=>v.trim()).filter(v=>cookies.has(v.split('=')[0]));
  if(own.length)headers.set('Cookie',own.join('; '));
  try{
-  const response=await send(upstream+url.pathname+url.search,{method:request.method,headers,body:['GET','HEAD'].includes(request.method)?undefined:request.body,redirect:'manual',signal:AbortSignal.timeout(65000),duplex:'half',cache:'no-store'});
+  // Las cookies permitidas ya están en headers. Devuelve el 401 sin reintentar el cuerpo transmitido.
+  const response=await send(upstream+url.pathname+url.search,{method:request.method,headers,body:['GET','HEAD'].includes(request.method)?undefined:request.body,credentials:'omit',redirect:'manual',signal:AbortSignal.timeout(65000),duplex:'half',cache:'no-store'});
   if(response.status>=300&&response.status<400)return error(502,'No se pudo completar la solicitud.');
   if([429,502,503,504].includes(response.status)&&!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('Content-Type')||'')){
    await response.body?.cancel();
