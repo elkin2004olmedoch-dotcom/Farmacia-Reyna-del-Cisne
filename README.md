@@ -25,7 +25,7 @@
 
 ### 3. API REST y manejo de errores
 
-Para la defensa, abre primero [cómo consume la API el frontend](#del-botón-guardar-al-endpoint) y después [cómo protege el backend esa petición](#seguridad-básica-de-la-api).
+Para la defensa, sigue la [petición del frontend](#del-botón-guardar-al-endpoint), identifica los [controles del backend](#seguridad-básica-de-la-api) y muestra los [tres riesgos OWASP con sus archivos y pruebas](#tres-riesgos-owasp-y-sus-mitigaciones).
 
 | Enlace | Qué puedes ver |
 | --- | --- |
@@ -202,11 +202,13 @@ La ubicación web requiere permiso del usuario y un navegador activo; el seguimi
 
 ### Tres riesgos OWASP y sus mitigaciones
 
-| Riesgo | Mitigación aplicada y evidencia |
-| --- | --- |
-| Control de acceso deficiente | JWT firmado, expiración, usuario activo y rol comprobados en servidor; autorización de propietario para pedidos y documentos. Un user recibe 403 al crear productos y 401 sin sesión. [Middleware](backend/middleware/auth.cjs), [rutas](backend/routes/index.cjs) y [pruebas de API](tests/reto2/api.test.cjs). |
-| Fallos criptográficos | Contraseñas con bcrypt y coste 12; no se devuelven hashes ni se guardan contraseñas en claro. Clave de firma fuera de Git y HTTPS en la publicación. [Autenticación](backend/controllers/auth.cjs) y [configuración](backend/config.cjs). |
-| Inyección y XSS | Listas de campos permitidos, validación/sanitización con express-validator, consultas Prisma parametrizadas y salida de texto escapada. Entradas inesperadas producen 422; errores centralizados no exponen stack en producción. [Validación](backend/middleware/validation.cjs), [errores](backend/middleware/errors.cjs) y [vistas](src/views/common.js). |
+La [rúbrica del reto](docs/REQUISITOS-RETO-2.txt#L117-L118) pide identificar tres riesgos y explicar cómo los mitiga la farmacia.
+
+| Riesgo | Código que debes abrir | Prueba que puedes mostrar |
+| --- | --- | --- |
+| **1. Control de acceso deficiente** | Sigue la [ruta protegida de proveedores](backend/routes/index.cjs#L79), la [verificación de sesión y JWT](backend/middleware/auth.cjs#L7-L15) y la [comprobación del rol](backend/middleware/auth.cjs#L33-L36). Una sesión ausente o inválida recibe 401. Un usuario sin el permiso exigido recibe 403. | [Un cliente inicia sesión y la API de proveedores devuelve 403](tests/reto3/suppliers.spec.cjs#L49-L59). |
+| **2. Fallos criptográficos** | En el [registro](backend/controllers/auth.cjs#L17) se genera un hash bcrypt con coste 12. En el [ingreso](backend/controllers/auth.cjs#L30) se compara la contraseña con el hash. La [configuración del servidor](backend/config.cjs) obtiene la clave de firma del entorno. | [El hash almacenado usa coste 12 y el ingreso omite el hash en la respuesta](tests/reto2/api.test.cjs#L12-L19). |
+| **3. Inyección y XSS** | Sigue los datos desde la [validación de campos](backend/middleware/validation.cjs#L74) hasta la [consulta estructurada con Prisma](backend/models/proveedores.cjs#L15-L17). En el navegador, la [vista usa textContent](src/views/common.js#L13) para mostrar el mensaje como texto. El [manejador de errores](backend/middleware/errors.cjs#L4-L17) prepara la respuesta pública. | [La API rechaza con 422 un identificador de producto mal formado](tests/reto2/api.test.cjs#L44-L45). |
 
 CORS admite orígenes exactos, sin comodín en producción. Los formularios tienen labels, foco visible y mensajes accesibles; el catálogo, carrito y modales se operan con teclado. Las pruebas de navegador verifican accesibilidad, adaptación móvil y manejo de red/401/403/500. Los permisos no dependen de ocultar botones en la interfaz.
 
