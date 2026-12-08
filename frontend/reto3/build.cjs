@@ -14,6 +14,7 @@ function build() {
     definitions[name] = JSON.parse(precompile(fs.readFileSync(path.join(templates, relative), 'utf8'), {moduleName: name}));
   }
   fs.mkdirSync(out, {recursive: true});
+  fs.copyFileSync(path.resolve(__dirname, '../config.js'), path.join(src, 'config.js'));
   const runtime = fs.readFileSync(path.join(ember, 'dist/ember.prod.js'), 'utf8');
   fs.writeFileSync(path.join(out, 'ember.js'), esbuild.transformSync(runtime, {minify: true, legalComments: 'inline'}).code);
   fs.copyFileSync(path.join(ember, 'LICENSE'), path.join(out, 'LICENSE.txt'));

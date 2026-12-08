@@ -57,7 +57,8 @@ function buildPages({output=defaultOutput,apiOrigin=process.env.PUBLIC_API_ORIGI
     }
   }
   for(const directory of ['controllers','models','views','assets'])copy(directory);
-  const source=read('config.js').toString('utf8');
+  const configFile=path.join(root,'frontend','config.js');noLinks(configFile,root);
+  const source=fs.readFileSync(configFile,'utf8');
   if(!source.includes("export const apiOrigin='';"))throw new Error('La plantilla de configuración pública no es válida.');
   write('config.js',source.replace("export const imageOrigin='';",`export const imageOrigin=${JSON.stringify(apiOrigin)};`));
   write('_worker.js',fs.readFileSync(path.join(__dirname,'pages-worker.mjs'),'utf8').replace("const upstream='https://farmacia-reina-del-cisne.onrender.com';",`const upstream=${JSON.stringify(apiOrigin)};`));

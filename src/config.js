@@ -1,4 +1,4 @@
-// Same-origin API; Pages sets only the public origin of uploaded images. No secrets belong here.
+// Edita la configuración pública en frontend/config.js. La compilación la copia a src/config.js.
 export const apiOrigin='';
 export const imageOrigin='';
 export function apiUrl(path){
