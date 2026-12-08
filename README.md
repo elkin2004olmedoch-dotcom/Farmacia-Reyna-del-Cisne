@@ -25,6 +25,8 @@
 
 ### 3. API REST y manejo de errores
 
+Para la defensa, abre primero [cómo consume la API el frontend](#del-botón-guardar-al-endpoint) y después [cómo protege el backend esa petición](#seguridad-básica-de-la-api).
+
 | Enlace | Qué puedes ver |
 | --- | --- |
 | [API REST · Implementación del CRUD de proveedores](./backend/routes/index.cjs#L78-L83) | El backend usa JavaScript con Node.js y Express. Estas rutas comprueban la sesión y el rol antes de consultar, crear, editar o dar de baja proveedores. Prisma conecta el backend con la base de datos. |
@@ -41,6 +43,16 @@
 4. **Escritura y respuesta.** Prisma crea el proveedor en la base. Express responde `201 Created` con el registro en JSON. Ember muestra «Proveedor creado.» y actualiza el listado. [Escritura con Prisma](./backend/models/proveedores.cjs#L17) · [Respuesta HTTP](./backend/controllers/inventario.cjs#L11) · [Actualización en Ember](./frontend/reto3/controllers.js#L122-L134)
 
 Para observarlo en el aula, abre las herramientas del navegador, selecciona **Red → Fetch/XHR**, guarda un proveedor de práctica y selecciona la petición **POST**. En **Encabezados** aparecen la URL y el estado, en **Carga útil** los campos enviados y en **Respuesta** el registro creado.
+
+#### Seguridad básica de la API
+
+| Control | Dónde verlo en el código |
+| --- | --- |
+| Inicio de sesión | [Hash y comparación de contraseñas con bcrypt](./backend/controllers/auth.cjs#L17-L30) · [Límite de intentos y respuesta 429](./backend/routes/index.cjs#L21-L28) |
+| Autenticación y permisos | [Verificación del JWT y respuesta 401](./backend/middleware/auth.cjs#L7-L15) · [Comprobación del rol y respuesta 403](./backend/middleware/auth.cjs#L33-L36) |
+| Validación antes de guardar | [Orden de los controles en el POST](./backend/routes/index.cjs#L79) · [Campos admitidos y validación de RUC, correo y teléfono](./backend/middleware/validation.cjs#L74) |
+| Protección del navegador | [Cookies de sesión y comprobación del origen](./backend/models/sesiones-web.cjs#L15-L22) · [Cabeceras de seguridad y política CORS](./backend/app.cjs#L13-L17) |
+| Evidencia | [Prueba que verifica el 403 para un cliente autenticado](./tests/reto3/suppliers.spec.cjs#L49-L59) |
 
 ### 4. Evidencia y código del proyecto
 
