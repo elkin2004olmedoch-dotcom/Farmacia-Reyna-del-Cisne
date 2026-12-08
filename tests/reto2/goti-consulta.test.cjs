@@ -23,7 +23,7 @@ test('explica el uso en la ficha, aclara marcas ambiguas y respeta preguntas cl�
 
 test('interpreta una pregunta libre contra la ficha y no inventa composición ni advertencias',async()=>{
   const product={...item,nombre:'Crema corporal',descripcion:'Crema hidratante corporal.',advertencias:'Uso externo.'};
-  for(const [pregunta,detalle,answer] of [['ñaño y esa cosita en qué me ayuda','uso',/hidratante corporal/],['alguna cosita q deba tener en cuenta','precauciones',/Uso externo/],['q trae por dentro esa vaina','composicion',/Paracetamol/]]){
+  for(const [pregunta,detalle,answer] of [['cuál es la finalidad de lo que estoy viendo','uso',/hidratante corporal/],['alguna cosita q deba tener en cuenta','precauciones',/Uso externo/],['q trae por dentro esa vaina','composicion',/Paracetamol/]]){
     let called=false;
     const consult=withKey({findProduct:async()=>product,generate:async request=>{
       called=true;assert.equal(JSON.parse(request.input).fichaActual.nombre,product.nombre);
@@ -46,6 +46,13 @@ test('busca una marca corregida por el intérprete sólo si se parece al nombre 
   const similar=await run(consult,'oye pana y ese eucerim qué hace');
   assert.equal(similar.visualSummary.items[0].nombre,'Crema Eucerin');assert.equal(similar.referencia,null);
   assert.equal((await run(consult,'oye pana y ese jabón qué hace')).referencia,null);
+});
+test('recuerda el producto aunque el modelo devuelva solamente el tema',async()=>{
+  const ctx={temaAnterior:'producto',referencia:item.id};
+  for(const key of ['', 'test']){
+    const consult=createConsultation({key,findProduct:async()=>item,products:async()=>({items:[]}),generate:async()=>generated({temas:['producto']})});
+    assert.match((await run(consult,'pana y esa cosita, de qué tamaño viene?',ctx)).texto,/Caja/);
+  }
 });
 test('contesta existencias de la ficha actual y distingue una unidad, agotado y sólo consulta',async()=>{
   let product={...item,stock:1};

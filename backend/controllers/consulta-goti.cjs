@@ -75,6 +75,9 @@ const symptomReplies=[
 ];
 function productFollowup(question){
   const words=question.replace(/[¿?¡!]/g,'').trim().replace(/\.$/,'').replace(/^(?:y |entonces )/,'');
+  const short=words.replace(/[,!.]/g,' ').replace(/\b(?:bro|pana|ñano|nano|porfa|(?:est[ea]|es[ea])(?: cosita| producto| frasco| crema| caja)?|esto)\b/g,' ').replace(/\s+/g,' ').trim().replace(/^y /,'').replace(/\b(?:q|ke|k)\b/g,'que');
+  if(/^(?:de )?que (?:tamano|presentacion)(?: (?:tiene|viene|es))?$|^cuantos? (?:ml|mililitros|gramos|tabletas) (?:trae|tiene)$/.test(short))return {kind:'presentacion'};
+  if(/^(?:que hace|para que es|pa que es|que uso tiene|en que (?:me )?ayuda)$/.test(short))return {kind:'uso'};
   if(/^(?:necesit[oa]|requiere|piden|hace falta) receta$|^receta$/.test(words))return {kind:'receta'};
   const form=words.match(/^(?:hay|tienen|viene|lo tienen) en (jarabe|tabletas?|capsulas?|gotas|crema)$/);
   if(form)return {kind:'variante',form:form[1].replace(/s$/,'').replace(/^gota$/,'gotas')};
@@ -205,6 +208,7 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
         return reply(product.nombre+' · '+(info.restriccion||'La ficha lo registra sin requisito de receta.'),'producto');
       }
       if(followup.kind==='ficha')return reply(describe(product),'producto');
+      if(followup.kind==='uso'||followup.kind==='presentacion')return reply(answerDetail(product,followup.kind),'producto');
       if(followup.number&&!followup.strength)return reply('¿Qué unidad acompaña a '+followup.number+' en el envase de '+product.nombre+'? Por ejemplo, mg o ml.','producto');
       const label=followup.form||followup.strength;
       const current=followup.form?fold(product.presentacion||'').includes(followup.form):
@@ -268,8 +272,8 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       if(service?.temas.includes(topic)){
         if(!paragraphs.includes(service.texto))paragraphs.push(service.texto);
       }else if(topic==='producto'){
+        if(!addition&&currentProduct&&plan.fichaActual===true&&(!term||(' '+fold(currentProduct.nombre)+' ').includes(' '+term+' ')))matches={items:[currentProduct]};
         if(plan.detalle&&!addition){
-          if(plan.fichaActual===true&&currentProduct&&(!term||(' '+fold(currentProduct.nombre)+' ').includes(' '+term+' ')))matches={items:[currentProduct]};
           if(matches.items.length===1&&!matches.aproximadas){
             cards=matches.items;nextReference=cards[0].id;
             paragraphs.push(answerDetail(cards[0],plan.detalle));continue;
