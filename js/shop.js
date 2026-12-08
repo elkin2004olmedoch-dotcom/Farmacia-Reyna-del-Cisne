@@ -227,7 +227,9 @@
     });
     renderCart();
     if (params.get('step') === 'delivery' && Object.keys(items).length) go(1);
-    global.addEventListener('storage', event => { if (!placed && event.key === 'farmacia-reina-cart') { refreshCart(); if (!Object.keys(items).length) go(0); } });
+    function refreshExternalCart(){if(!placed){refreshCart();if(!Object.keys(items).length)go(0);}}
+    global.addEventListener('storage', event => { if (event.key === 'farmacia-reina-cart') refreshExternalCart(); });
+    global.addEventListener('farmacia:cart', event => { if(event.detail?.fromAssistant)refreshExternalCart(); });
   }
   async function initialize() {
     document.body.insertAdjacentHTML('beforeend', `<p class="shop-toast sr-only" role="status" aria-live="polite"></p><dialog class="shop-dialog" id="added-dialog" aria-labelledby="added-title"><span class="confirmation-check" aria-hidden="true">✓</span><h2 id="added-title">¡Añadido a tu carrito!</h2><p id="added-summary"></p><div class="dialog-actions"><button type="button" class="button button-outline" data-shop-close>Seguir comprando</button><a href="checkout.html" class="button button-primary">Ver carrito →</a></div></dialog><dialog class="shop-dialog image-dialog" id="zoom-dialog" aria-label="Imagen ampliada del producto"><button class="cart-close" type="button" data-shop-close aria-label="Cerrar imagen">×</button><img id="zoom-image" alt=""></dialog><dialog class="shop-dialog" id="shop-remove-dialog" aria-labelledby="shop-remove-title"><h2 id="shop-remove-title">¿Quitar del carrito?</h2><p id="shop-remove-name"></p><div class="dialog-actions"><button class="button button-outline" type="button" data-shop-close autofocus>Cancelar</button><button class="button button-primary" id="shop-remove-confirm" type="button">Sí, quitar</button></div></dialog>`);

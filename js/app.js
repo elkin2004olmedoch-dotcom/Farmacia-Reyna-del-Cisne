@@ -122,6 +122,13 @@
     }
   }
 
+  global.addEventListener('farmacia:cart',event=>{
+    if(!event.detail?.fromAssistant)return;
+    const stored=app.storage.readCart();
+    state.items=app.cart.normalizeStored(stored,state.products);
+    state.updatedAt=stored.updatedAt;
+    render();
+  });
   function saveChange(nextItems, message) {
     state.items = nextItems;
     const result = app.storage.saveCart(state.items);

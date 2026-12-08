@@ -24,6 +24,8 @@ La cobertura nacional comienza con envío gratuito; Puerto Quito conserva su tar
 
 ## Cómo presentar los tres retos
 
+Para comprobar el recorrido de la mascota y repetir las pruebas por reto, consulta la [revisión funcional de los tres retos](docs/REVISION-TRES-RETOS.md).
+
 1. Abre el Reto 1, agrega un producto al carrito y recarga. El sitio histórico conserva `index.html`, `assets/`, `data/` y `js/` en la raíz. Para ejecutarlo localmente, usa `node scripts/serve.cjs`.
 2. En el Reto 2 sigue el [recorrido cliente y administrador](docs/DEFENSA-RETO-2.md). En una compra al proveedor, una cabecera identifica proveedor, fecha y comprobante. Cada línea guarda producto, cantidad y costo unitario. El servidor calcula sus importes en centavos y guarda la compra, lotes, existencias y movimientos en una transacción. Busca la referencia interna en el kárdex para comprobar las unidades. En Logs identifica quién registró la operación. Cambia a «Cambios en tablas» para ver las inserciones y actualizaciones confirmadas. El historial comienza al aplicar la migración 028. Las [diez auditorías](docs/AUDITORIAS-RETO-2.md) y la [protección de tablas](docs/PROTECCION-DE-TABLAS.md) explican cómo comprobarlo.
 3. En el Reto 3 ingresa al módulo Ember y registra un proveedor con datos de aula. Edita su nombre, recarga y dale de baja. La baja conserva la relación con las compras anteriores. El formulario, listado y navegación viven en `frontend/reto3/`. La API Express y Prisma es la misma que usa el panel MVC. Un cliente autenticado carece de permiso para administrar proveedores.

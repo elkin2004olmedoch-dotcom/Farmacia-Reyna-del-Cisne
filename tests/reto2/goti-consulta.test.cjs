@@ -144,3 +144,29 @@ test('Goti muestra fichas públicas con una errata y no identifica al proveedor 
   assert.equal(answer.origen,undefined);
   assert.match((await run(consult,'¿Quién ganó el fútbol?')).texto,/fuera de mis límites/i);
 });
+
+test('un pedido coloquial propone la cantidad y relee la última ficha sin escribir inventario',async()=>{
+  const consult=withKey({products:async q=>{assert.equal(q,'eucerin');return {items:[item]};},findProduct:async id=>id===item.id?item:null,
+    generate:async()=>generated({temas:['carrito']})});
+  const first=await run(consult,'ponme dos Eucerin al carrito porfa');
+  assert.equal(first.cantidadSolicitada,2);assert.equal(first.referencia,item.id);
+  const next=await run(consult,'agrégame dos de ese',{temaAnterior:'producto',referencia:item.id});
+  assert.equal(next.cantidadSolicitada,2);assert.equal(next.visualSummary.items[0].id,item.id);
+});
+test('Gemini puede proponer unidades en lenguaje libre, sin seleccionar entre fichas ambiguas',async()=>{
+  const consult=withKey({products:async q=>q==='eucerin'?{items:[item,{...item,id:'p2'}]}:{items:[]},
+    generate:async()=>generated({temas:['producto'],producto:'eucerin',cantidadSolicitada:2})});
+  const reply=await run(consult,'pana, quiero llevar un par de Eucerin');
+  assert.equal(reply.cantidadSolicitada,2);assert.equal(reply.referencia,null);assert.equal(reply.visualSummary.items.length,2);
+});
+
+test('la intención de compra conserva la concentración y rechaza cantidades fuera del rango',async()=>{
+  let reads=0;
+  const consult=createConsultation({key:'',products:async q=>{reads++;assert.equal(q,'ibuprofeno 400 mg');return {items:[item]};}});
+  const result=await run(consult,'agrégame un par de ivoprofeno 400 mg porfa');
+  assert.equal(result.cantidadSolicitada,2);assert.equal(reads,1);
+  for(const q of ['ponme 0 Eucerin','ponme 100 Eucerin','ponme -2 Eucerin','ponme 1,5 Eucerin']){
+    const denied=await run(consult,q);assert.equal(denied.cantidadSolicitada,undefined);assert.match(denied.texto,/entre 1 y 99/);
+  }
+  assert.equal(reads,1);
+});

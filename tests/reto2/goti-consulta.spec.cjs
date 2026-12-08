@@ -1,4 +1,4 @@
-const {test,expect}=require('@playwright/test');
+const {test,expect}=require('./browser-fixture.cjs');
 test('Goti responde a una pregunta coloquial en la tienda y conserva las órdenes locales',async({page})=>{
   await page.goto('/catalogo.html');
   const goti=page.locator('farmacia-mascota');
@@ -18,4 +18,22 @@ test('Goti responde a una pregunta coloquial en la tienda y conserva las órdene
     await goti.locator('#input').fill(question);await goti.locator('#input').press('Enter');
     await expect(goti.getByRole('log')).toContainText(expected);
   }
+});
+
+test('prepara dos unidades, permite cancelar y añade sólo una vez al confirmar',async({page})=>{
+  await page.goto('/catalogo.html');
+  const goti=page.locator('farmacia-mascota');
+  await goti.locator('#launcher').click();
+  async function ask(text){await goti.locator('#input').fill(text);await goti.locator('#input').press('Enter');}
+  await ask('ponme dos Eucerin al carrito porfa');
+  const confirm=goti.getByRole('button',{name:'Sí, confirmar'});
+  await expect(confirm).toBeVisible();
+  await expect(goti.locator('.companion-card').last()).toContainText('Eucerin');
+  await goti.getByRole('button',{name:'No, cancelar'}).click();
+  await ask('mi carrito');await expect(goti.getByRole('log')).toContainText('Tu carrito está vacío');
+  await ask('agrégame dos de ese');await expect(confirm).toBeVisible();await confirm.click();
+  await expect(goti.getByRole('log')).toContainText(/Añadido: 2 × .*Eucerin/i);
+  await expect(page.locator('#cart-drawer')).toBeVisible();await page.keyboard.press('Escape');
+  await ask('confirmar');await expect(goti.getByRole('log')).toContainText('No hay acciones pendientes');
+  await page.reload();await expect(page.getByRole('button',{name:'Carrito, 2 unidades',exact:true}).first()).toBeVisible();
 });

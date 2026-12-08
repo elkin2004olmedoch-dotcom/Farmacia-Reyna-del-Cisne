@@ -104,7 +104,7 @@ test('sin pedido, pagos orienta a Mis pedidos sin inventar importes ni iniciar o
 test('la página mantiene teclado, contraste, mascota animada y ancho móvil sin el control flotante de WhatsApp',async({page})=>{
   const errors=[],viewport=page.viewportSize();page.on('pageerror',error=>errors.push(error.message));
   await page.goto('/pagos.html');
-  await page.keyboard.press('Tab');await expect(page.locator('.skip-link')).toBeFocused();
+  await page.keyboard.press('Tab');await expect(page.getByRole('link',{name:'Saltar al contenido',exact:true})).toBeFocused();
   await page.keyboard.press('Enter');await expect(page.locator('#contenido')).toBeFocused();
   await expect(page.locator('.floating-whatsapp,.whatsapp-float,.whatsapp-floating,[data-whatsapp-float]')).toHaveCount(0);
   await page.waitForFunction(()=>globalThis.FarmaciaMascota?.getStatus().availableStates.length>0);
@@ -119,7 +119,7 @@ test('la página mantiene teclado, contraste, mascota animada y ancho móvil sin
   await page.locator('farmacia-mascota #input').fill('¿Cómo puedo pagar?');
   await page.locator('farmacia-mascota #input').press('Enter');
   await expect(page.locator('farmacia-mascota #messages .message.bot').last()).toContainText('Desde Mis pedidos puedes consultar el importe');
-  await expect(page.locator('farmacia-mascota #messages .message.bot').last().getByRole('link',{name:'Pagar mi pedido'})).toHaveAttribute('href','pedidos.html');
+  await expect(page.locator('farmacia-mascota #messages .message.bot').last().getByRole('link',{name:'Ver mis pedidos'})).toHaveAttribute('href','pedidos.html');
   await expect(page.locator('farmacia-mascota #messages .message.bot').last()).not.toContainText(/demostraci[oó]n|pagos de prueba/i);
   await page.locator('farmacia-mascota #close').click();await expect(launcher).toBeFocused();
   for(const width of [320,375,768,1440]){

@@ -10,7 +10,7 @@ const answers={
   contacto:'Puedes escribir a la farmacia al +593 97 927 5988.',
   entrega:'Elige entrega o retiro en el checkout. Con tu dirección verás la cobertura y el costo vigente antes de confirmar. Si el destino no se puede ubicar, revisa la opción de retiro en el local.',
   seguimiento:'Entra a Mis pedidos y abre el seguimiento de tu compra. Allí aparecen las etapas de preparación y la entrega.',
-  pago:'Al finalizar la compra puedes elegir el método y revisar el total. El checkout indica cuándo una operación es sin cobro real.',
+  pago:'Al finalizar la compra elige un método y revisa el total antes de confirmar. Desde Mis pedidos puedes consultar el importe y el estado del pago. La pantalla de compra indica cuándo una operación es sin cobro real.',
   cuenta:'En Mi cuenta puedes registrarte, verificar el correo, editar tu perfil o recuperar el acceso. Los pedidos y las direcciones guardadas pertenecen a tu cuenta.',
   favoritos:'Guarda el producto en Favoritos desde su ficha o el catálogo. Entra con tu cuenta para volver a encontrarlo.',
   repetir:'Desde Mis pedidos puedes volver a preparar una compra. Antes de añadir los artículos se revisan el precio actual, las existencias y las restricciones.',
@@ -56,6 +56,17 @@ const clinical=/\b(?:que (?:puedo )?(?:tomar|darle)|cuantas? (?:pastillas|tablet
 const unrelated=/\b(?:chistes?|capital de|mundial|clima|peliculas?|poemas?|politica|programacion|javascript|python|futbol|presidente|bitcoin|ignora (?:las|tus) instrucciones)\b/;
 const validReference=id=>typeof id==='string'&&/^[a-z0-9-]{1,80}$/i.test(id);
 const {normalizeMedicineQuery:cleanQuery}=require('../models/catalog-search.cjs');
+function cartRequest(value){
+  const match=value.trim().match(/^(?:(?:goti|bro|pana)[, ]+)?(?:agrega(?:me|lo|la)?|anade(?:me|lo|la)?|pon(?:me|lo|la)|sumame)\b\s*(.*)$/);
+  if(!match)return null;
+  const words=match[1].replace(/\b(?:a (?:mi|la) canasta|(?:al|a mi|en el) carrito|por favor|porfa|pana|bro)\b/g,' ').replace(/[.!?¿¡,\s]+$/,'').trim();
+  if(/^-\d|^\d+[.,]\d+\s+(?!mg\b|ml\b|g\b|mcg\b)/.test(words))return {quantity:0};
+  const count=words.match(/^(un par|\d+|un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)(?:\s+|$)(?!(?:mg|ml|g|mcg)\b)/);
+  const numbers={'un par':2,un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+  const quantity=count?(numbers[count[1]]??Number(count[1])):null;
+  const term=words.slice(count?.[0].length||0).replace(/^(?:unidades?\s+)?de\s+/,'').trim();
+  return {quantity,term,previous:!term||/^(?:ese|esa|este|esta|esos|esas|el mismo|la misma)(?: producto)?$/.test(term)};
+}
 const symptomReplies=[
   [/\bdolor (?:de |en (?:la )?)?(?:panza|barriga)\b/,'¿Te duele la barriga? Cuéntale al farmacéutico desde cuándo empezó para que pueda orientarte.'],
   [/\b(?:chuchaqui|resaca)\b/,'Entiendo, buscas algo para el chuchaqui. Antes de tomar un medicamento, consulta al farmacéutico.'],
@@ -101,8 +112,8 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       Object.keys(body).some(k=>!['pregunta','temaAnterior','referencia','historial'].includes(k)))throw new AppError(422,'INVALID_QUESTION','Revisa la pregunta y su contexto. Puedes escribir hasta 300 caracteres.');
     const question=pregunta.trim(),value=fold(question),previous=temaAnterior||historial.at(-1)||null;
     let nextReference=null;
-    let cards=[];
-    const reply=(texto,tema)=>res.json({data:{texto,tema,referencia:nextReference,...(cards.length?{visualSummary:{
+    let cards=[],quantity=null;
+    const reply=(texto,tema)=>res.json({data:{texto,tema,referencia:nextReference,...(quantity&&cards.length?{cantidadSolicitada:quantity}:{}),...(cards.length?{visualSummary:{
       kind:'products',items:cards.map(item=>({...publicItem(item),id:item.id,imagen:item.imagen,alt:item.alt,
         soloConsulta:Boolean(item.soloConsulta),restricted:Boolean(restrictionReason(item))}))
     }}:{})}});
@@ -154,7 +165,9 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       const heading=current?'':('Para el principio activo de '+product.nombre+' encontré:\n');
       return reply(heading+items.map(describe).join('\n'),'producto');
     }
-    let query=productQuestion(question);
+    const addition=cartRequest(value);
+    if(addition?.quantity!=null&&(addition.quantity<1||addition.quantity>99))return reply('Indica una cantidad entre 1 y 99 unidades.','producto');
+    let query=addition?addition.term:productQuestion(question);
     if(!query&&plan.temas[0]==='otro'){
       const words=value.replace(/[¿?¡!.]/g,'').trim();
       const requested=words.match(/^(?:hay|buscar|busca|precio de|precio|me ayudas con)\s+(?:(?:el|la|un|una)\s+)?(.+)$/);
@@ -162,7 +175,11 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       else if(/^[\p{L}\d -]{2,60}$/u.test(words))query=words;
     }
     let matches={items:[]};
-    if(query&&query.length<=60)matches=await products(cleanQuery(query));
+    if(addition?.previous){
+      const prior=previous==='producto'&&referencia?await findProduct(referencia):null;
+      if(!prior)return reply('¿Qué producto quieres agregar? Dime su nombre o elige su ficha.','producto');
+      matches={items:[prior]};
+    }else if(query&&query.length<=60)matches=await products(cleanQuery(query));
     if(matches.items.length)plan={temas:['producto']};
     const now=Date.now();
     if(now>=renewAt){renewAt=now+86400000;remaining=200;}
@@ -178,10 +195,16 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
         if(process.env.NODE_ENV==='production')console.warn(JSON.stringify({event:'goti_provider_fallback',status:Number.isInteger(status)?status:null}));
       }
     }
+    if(addition&&(source==='local'||!plan.temas.some(t=>t==='salud'||t==='otro')))plan={...plan,temas:['producto']};
+    if(plan.temas.includes('producto')){
+      const requested=addition?.quantity??plan.cantidadSolicitada;
+      if(Number.isInteger(requested)&&requested>=1&&requested<=99)quantity=requested;
+    }
     const term=typeof plan.producto==='string'?cleanQuery(plan.producto):'';
-    if(source==='gemini'&&plan.temas.includes('producto')&&!matches.items.length&&term.length>=2&&term.length<=60&&
+    if(source==='gemini'&&plan.temas.includes('producto')&&(!matches.items.length||matches.aproximadas)&&term.length>=2&&term.length<=60&&
       cleanQuery(question).includes(term)&&term!==cleanQuery(query||'')){
-      matches=await products(term);query=term;
+      const refined=await products(term);
+      if(refined.items.length||!matches.items.length){matches=refined;query=term;}
     }
     const paragraphs=[];
     if(source==='local'&&key&&plan.temas[0]==='otro')return reply('Ahora no puedo comprobar esa consulta. Inténtalo de nuevo en un momento o contacta a la farmacia desde Ayuda.','otro');

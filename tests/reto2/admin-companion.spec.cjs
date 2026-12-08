@@ -15,11 +15,11 @@ test('el asistente local del panel actualiza productos y publica promociones par
   const companion=page.locator('farmacia-admin-companion');
   await expect(companion).toHaveCount(1);
   await companion.getByRole('button',{name:'Abrir asistente administrativo'}).click();
-  await expect(companion.getByRole('log',{name:'Asistente de administración'})).toContainText('Tus órdenes se procesan en el panel');
+  await expect(companion.getByRole('log',{name:'Asistente de administración'})).toContainText(/gestionar productos.*promociones/i);
   const issues=(await new AxeBuilder({page}).include('farmacia-admin-companion').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()).violations;
   expect(issues.map(issue=>({id:issue.id,targets:issue.nodes.map(node=>node.target)}))).toEqual([]);
 
-  const headers={Origin:'http://localhost:3300','X-Farmacia-Web':'1'};
+  const headers={Origin:new URL(page.url()).origin,'X-Farmacia-Web':'1'};
   let product,promotion,publicPage,releaseSummary;
   try{
     const createdProduct=await page.request.post('/api/productos',{headers,data:{nombre:'Asistente '+randomUUID().slice(0,8),precio:12.5,stock:20,categoria:'cuidado',descripcion:'Producto sintético para probar el asistente administrativo.',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase sintético de prueba',descuentoPorcentaje:0,ivaCategoria:'general',tipoProducto:'cuidado',requiereReceta:false}});

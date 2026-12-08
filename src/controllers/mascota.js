@@ -28,7 +28,7 @@ function cartCount(){try{const mvc=JSON.parse(localStorage.getItem('farmacia-mvc
 function pageContext(){const path=location.pathname.split('/').pop()||'index.html',page=document.body.dataset.page,section=location.hash.slice(1),map={'index.html':page==='home'?'home':'home','catalogo.html':'catalog','producto.html':'product','comparar.html':'compare','checkout.html':'checkout','cuenta.html':'account','pedidos.html':'orders','ayuda.html':'help','pagos.html':'payments'};if(path==='index.html'&&['servicios','promos','ubicacion','contacto','featured-title'].includes(section))return section==='promos'?'promotions':section==='ubicacion'||section==='contacto'?'contact':'home';return map[path]||({'home':'home','catalog':'catalog','product':'product','compare':'compare','checkout':'checkout','account':'account','orders':'orders','help':'help','payments':'payments'}[page]||'home');}
 
 /** Only explicit commands run in the user's session. */
-export async function mascotaController({administration=false,courier=false,soloConsulta=false,command,questions,greeting,onMount}={}){
+export async function mascotaController({administration=false,courier=false,soloConsulta=false,store,command,questions,greeting,onMount}={}){
   const staff=administration||courier;
   const tag=administration?'farmacia-admin-companion':'farmacia-mascota';
   if(document.querySelector(tag))return;
@@ -143,7 +143,8 @@ export async function mascotaController({administration=false,courier=false,solo
     const link=event.target.closest('.message-links a');
     if(link&&activateMascotaAction(link.getAttribute('href')))event.preventDefault();
   });
-  const executeCustomer=staff?command:createCustomerCommandExecutor({catalog,cart,orders,session:()=>auth.user,allowed:product=>!globalThis.Farmacia.pharmacyPolicy.requiresProfessionalReview(product),navigate:href=>{location.href=href;}});
+  const customerCart=store?.cart||cart;
+  const executeCustomer=staff?command:createCustomerCommandExecutor({catalog:store?.catalog||catalog,cart:customerCart,orders:store?null:orders,session:()=>auth.user,allowed:product=>!globalThis.Farmacia.pharmacyPolicy.requiresProfessionalReview(product),navigate:href=>{location.href=href;}});
   const clearPrivate=()=>{for(const card of root.querySelectorAll('.companion-order'))card.closest('.message')?.remove();};
   if(!staff){events.addEventListener('session:expired',clearPrivate);events.addEventListener('session:changed',clearPrivate);}
   let commandBusy=false;
@@ -174,10 +175,18 @@ export async function mascotaController({administration=false,courier=false,solo
       const {data}=await response.json();
       previousTopic=data.tema;reference=data.referencia;topicHistory=[...topicHistory,data.tema].slice(-6);
       const routes={contacto:['Contactar con la farmacia','ayuda.html'],promociones:['Ver ofertas','index.html#promos'],comparar:['Comparar productos','comparar.html'],carrito:['Revisar mi carrito','checkout.html'],seguimiento:['Ver mis pedidos','pedidos.html'],catalogo:['Explorar catálogo','catalogo.html'],cuenta:['Abrir mi cuenta','cuenta.html'],ubicacion:['Ver ubicación','index.html#ubicacion']};
-      const link=routes[data.tema];
+      const link=data.tema==='pago'?['Ver mis pedidos','pedidos.html']:routes[data.tema];
       const item=append(data.texto,'bot',link?[{label:link[0],href:link[1]}]:[]);
       if(data.visualSummary?.items?.length){
-        const controls=staff||soloConsulta?{visualSummary:data.visualSummary}:productSelection(data.visualSummary.items,cart.read());
+        const products=store?data.visualSummary.items.map(store.product):data.visualSummary.items;
+        const quantity=data.cantidadSolicitada;
+        const adding=!staff&&!soloConsulta&&Number.isInteger(quantity)&&quantity>=1&&quantity<=99;
+        const controls=staff||soloConsulta?{visualSummary:data.visualSummary}:productSelection(products,customerCart.read(),false,adding?quantity:1);
+        if(adding&&products.length===1&&products[0].id===data.referencia&&controls.fields){
+          const proposal=await executeCustomer('seleccionar agregar '+data.referencia+' '+quantity);
+          companionControls(append(proposal.text),proposal,send);
+          return;
+        }
         companionControls(item,controls,send);
       }
     }catch(error){
