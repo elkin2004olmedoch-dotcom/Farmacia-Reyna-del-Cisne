@@ -11,6 +11,8 @@ async function login(page){
 }
 
 test('el asistente local del panel actualiza productos y publica promociones para compradores',async({page,context})=>{
+  // Este caso cuenta las lecturas por foco y guardado. Las notificaciones SSE se prueban por separado.
+  await page.addInitScript(()=>{window.EventSource=undefined;});
   await login(page);
   const companion=page.locator('farmacia-admin-companion');
   await expect(companion).toHaveCount(1);

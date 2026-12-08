@@ -150,6 +150,8 @@ test('un pedido coloquial propone la cantidad y relee la última ficha sin escri
     generate:async()=>generated({temas:['carrito']})});
   const first=await run(consult,'ponme dos Eucerin al carrito porfa');
   assert.equal(first.cantidadSolicitada,2);assert.equal(first.referencia,item.id);
+  const polite=await run(consult,'Pana, quisiera llevar un par de Eucerin porfa');
+  assert.equal(polite.cantidadSolicitada,2);assert.equal(polite.referencia,item.id);
   const next=await run(consult,'agrégame dos de ese',{temaAnterior:'producto',referencia:item.id});
   assert.equal(next.cantidadSolicitada,2);assert.equal(next.visualSummary.items[0].id,item.id);
 });

@@ -57,7 +57,7 @@ const unrelated=/\b(?:chistes?|capital de|mundial|clima|peliculas?|poemas?|polit
 const validReference=id=>typeof id==='string'&&/^[a-z0-9-]{1,80}$/i.test(id);
 const {normalizeMedicineQuery:cleanQuery}=require('../models/catalog-search.cjs');
 function cartRequest(value){
-  const match=value.trim().match(/^(?:(?:goti|bro|pana)[, ]+)?(?:agrega(?:me|lo|la)?|anade(?:me|lo|la)?|pon(?:me|lo|la)|sumame)\b\s*(.*)$/);
+  const match=value.trim().match(/^(?:(?:goti|bro|pana)[, ]+)?(?:agrega(?:me|lo|la)?|anade(?:me|lo|la)?|pon(?:me|lo|la)|sumame|(?:quiero|quisiera) (?:llevar(?:me)?|comprar))\b\s*(.*)$/);
   if(!match)return null;
   const words=match[1].replace(/\b(?:a (?:mi|la) canasta|(?:al|a mi|en el) carrito|por favor|porfa|pana|bro)\b/g,' ').replace(/[.!?¿¡,\s]+$/,'').trim();
   if(/^-\d|^\d+[.,]\d+\s+(?!mg\b|ml\b|g\b|mcg\b)/.test(words))return {quantity:0};
