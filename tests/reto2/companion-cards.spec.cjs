@@ -7,7 +7,7 @@ async function login(page,email='admin-browser@example.ec',password='AdminBrowse
   await page.goto('/cuenta.html');await page.locator('#login-email').fill(email);await page.locator('#login-password').fill(password);await page.locator('#login-form button[type=submit]').click();await expect(page).toHaveURL(email.startsWith('admin')?/admin.html$/:/cuenta.html$/);
 }
 async function createProduct(page){
-  await login(page);const response=await page.request.post('/api/productos',{headers:{Origin:'http://localhost:3300','X-Farmacia-Web':'1'},data:{nombre:'Gel tarjeta '+randomUUID().slice(0,8),precio:8,stock:15,categoria:'cuidado',descripcion:'Producto sintético de las tarjetas de Goti.',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase sintético',presentacion:'Frasco de 100 ml',tipoProducto:'cuidado',ivaCategoria:'general'}});
+  await login(page);const response=await page.request.post('/api/productos',{headers:{Origin:'http://localhost:3300','X-Farmacia-Web':'1'},data:{nombre:'Gel tarjeta de caléndula',precio:8,stock:15,categoria:'cuidado',descripcion:'Producto sintético de las tarjetas de Goti.',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase sintético',presentacion:'Frasco de 100 ml',tipoProducto:'cuidado',ivaCategoria:'general'}});
   expect(response.status()).toBe(201);return (await response.json()).data;
 }
 test('Goti muestra producto real y carrito vigente, confirma sin comprar, teclado accesible a 320 px',async({page,browser})=>{
