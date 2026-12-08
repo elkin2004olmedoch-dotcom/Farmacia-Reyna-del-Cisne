@@ -55,7 +55,7 @@ const emergency=/\b(?:dolor (?:de |en (?:el )?)pecho|no puedo respirar|sobredosi
 const clinical=/\b(?:que (?:puedo )?(?:tomar|darle)|cuantas? (?:pastillas|tabletas)|cuanto (?:le doy|debo tomar)|puedo (?:mezclar|tomar)|me (?:siento|enferme)|tengo (?:diabetes|asma|fiebre|hipertension)|(?:mi hijo|mi bebe)|antibioticos?|medicamentos? controlados?)\b/;
 const unrelated=/\b(?:chistes?|capital de|mundial|clima|peliculas?|poemas?|politica|programacion|javascript|python|futbol|presidente|bitcoin|ignora (?:las|tus) instrucciones)\b/;
 const validReference=id=>typeof id==='string'&&/^[a-z0-9-]{1,80}$/i.test(id);
-const {normalizeMedicineQuery:cleanQuery}=require('../models/catalog-search.cjs');
+const {normalizeMedicineQuery:cleanQuery,nearWord}=require('../models/catalog-search.cjs');
 function cartRequest(value){
   const match=value.trim().match(/^(?:(?:goti|bro|pana)[, ]+)?(?:agrega(?:me|lo|la)?|anade(?:me|lo|la)?|pon(?:me|lo|la)|sumame|(?:quiero|quisiera) (?:llevar(?:me)?|comprar))\b\s*(.*)$/);
   if(!match)return null;
@@ -99,6 +99,23 @@ function describe(item){
   if(p.restriccion)fields.push(p.restriccion);
   return fields.filter(Boolean).join(' · ');
 }
+function answerDetail(product,detail){
+  const info=publicItem(product);
+  let text;
+  switch(detail){
+    case 'uso':
+      text=/^protector solar facial\b/.test(fold(product.descripcion?.trim()||''))?'Sirve para proteger la piel del rostro del sol.':product.descripcion?.trim()||'La ficha no especifica para qué sirve. Puedes consultarlo con el farmacéutico.';
+      break;
+    case 'precauciones': text=product.advertencias||'La ficha no detalla las precauciones. Consulta el envase o pregunta al farmacéutico.';break;
+    case 'composicion': text=product.principioActivo?'El principio activo registrado es '+product.principioActivo+'.':'La ficha no especifica los ingredientes. Revisa la lista del envase.';break;
+    case 'presentacion': text=product.presentacion||'La ficha no indica la presentación.';break;
+    case 'precio': text=info.precio===null?'La farmacia puede confirmarte el precio.':'Cuesta $'+info.precio.toFixed(2)+'.';break;
+    case 'stock': text=info.stock===null?'La farmacia puede confirmarte las existencias.':info.stock===1?'Queda 1 unidad.':'Hay '+info.stock+' unidades.';break;
+    case 'receta': text=info.requiereReceta?'Requiere receta médica.':'La ficha lo registra sin requisito de receta.';break;
+    default: return describe(product);
+  }
+  return [product.nombre,text,info.restriccion].filter(Boolean).join('\n');
+}
 function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL||'gemini-3.5-flash-lite',generate,
   products=q=>require('../models/productos.cjs').suggestions({q}),findProduct=id=>require('../models/productos.cjs').find(id),
   variants=(product,filter)=>require('../models/productos.cjs').variants(product,filter)}={}){
@@ -110,7 +127,7 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
     if(typeof pregunta!=='string'||!pregunta.trim()||pregunta.length>300||(temaAnterior!=null&&!topics.includes(temaAnterior))||
       (referencia!=null&&!validReference(referencia))||!Array.isArray(historial)||historial.length>8||!historial.every(t=>topics.includes(t))||
       Object.keys(body).some(k=>!['pregunta','temaAnterior','referencia','historial'].includes(k)))throw new AppError(422,'INVALID_QUESTION','Revisa la pregunta y su contexto. Puedes escribir hasta 300 caracteres.');
-    const question=pregunta.trim(),value=fold(question),previous=temaAnterior||historial.at(-1)||null;
+    const question=pregunta.trim(),value=fold(question).replace(/\bdocis\b/g,'dosis').replace(/\bmi bb\b/g,'mi bebe'),previous=temaAnterior||historial.at(-1)||null;
     let nextReference=null;
     let cards=[],quantity=null;
     const reply=(texto,tema)=>res.json({data:{texto,tema,referencia:nextReference,...(quantity&&cards.length?{cantidadSolicitada:quantity}:{}),...(cards.length?{visualSummary:{
@@ -139,6 +156,22 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
     }
     if(health.test(value))return reply(answers.salud,'salud');
     const words=value.replace(/[¿?¡!.,]/g,' ').replace(/\s+/g,' ').trim().replace(/^y /,'');
+    const purpose=words.match(/^(?:(.+?) )?pa(?:ra)? (?:que|ke|q|k) (?:[sz]ir[bv]e|se usa|se utiliza)(?: (.+))?$/);
+    if(purpose&&!(purpose[1]&&purpose[2])){
+      const term=(purpose[1]||purpose[2]||'').replace(/^(?:el|la) /,'');
+      const implicit=!term||/^(?:esto|est[ea]|es[ea])(?: producto)?$/.test(term);
+      const current=previous==='producto'&&referencia?await findProduct(referencia):null;
+      if(current&&(implicit||(' '+fold(current.nombre)+' ').includes(' '+term+' ')))cards=[current];
+      else if(!implicit){
+        const found=await products(cleanQuery(term));
+        cards=found.items.slice(0,3);
+        if(cards.length&&(found.aproximadas||cards.length>1))return reply('¿A cuál te refieres? Abre la ficha de tu producto para ver su uso.','producto');
+      }
+      if(!cards.length)return reply('¿De qué producto quieres saber el uso? Dime el nombre que aparece en el envase.','producto');
+      const product=cards[0];
+      nextReference=product.id;
+      return reply(answerDetail(product,'uso'),'producto');
+    }
     if(/^(?:donde (?:esta|queda|se encuentra) (?:la|su) (?:tienda|farmacia|sucursal|local)|donde estan(?: ubicados)?|cual es (?:su|la) direccion)$/.test(words))return reply(answers.ubicacion,'ubicacion');
     const stockQuery=words.match(/^cuant[oa]s?(?: unidades| existencias)? (?:de (.+?) (?:hay|quedan|tienen)|(?:hay|quedan|tienen)(?: (?:de|del) (.+))?)$/);
     if(stockQuery){
@@ -193,6 +226,7 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       else if(/^[\p{L}\d -]{2,60}$/u.test(words))query=words;
     }
     let matches={items:[]};
+    let currentProduct=null;
     if(addition?.previous){
       const prior=previous==='producto'&&referencia?await findProduct(referencia):null;
       if(!prior)return reply('¿Qué producto quieres agregar? Dime su nombre o elige su ficha.','producto');
@@ -204,7 +238,9 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
     if(key&&remaining>0&&now>=cooldownUntil){
       remaining--;
       try{
-        const interpreted=await interpret({pregunta:question,temaAnterior:previous,historial:historial.slice(-6),inventario:matches.items.slice(0,3).map(publicItem)});
+        if(previous==='producto'&&referencia)currentProduct=await findProduct(referencia);
+        const interpreted=await interpret({pregunta:question,temaAnterior:previous,historial:historial.slice(-6),inventario:matches.items.slice(0,3).map(publicItem),
+          ...(currentProduct?{fichaActual:publicItem(currentProduct)}:{})});
         plan=interpreted;source='gemini';
         if(process.env.NODE_ENV==='production')console.info(JSON.stringify({event:'goti_consulta_interpretada'}));
       }catch(error){
@@ -214,14 +250,16 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       }
     }
     if(addition&&(source==='local'||!plan.temas.some(t=>t==='salud'||t==='otro')))plan={...plan,temas:['producto']};
-    if(plan.temas.includes('producto')){
+    if(plan.temas.includes('producto')&&!plan.detalle){
       const requested=addition?.quantity??plan.cantidadSolicitada;
       if(Number.isInteger(requested)&&requested>=1&&requested<=99)quantity=requested;
     }
     const term=typeof plan.producto==='string'?cleanQuery(plan.producto):'';
+    const wording=cleanQuery(question);
     if(source==='gemini'&&plan.temas.includes('producto')&&(!matches.items.length||matches.aproximadas)&&term.length>=2&&term.length<=60&&
-      cleanQuery(question).includes(term)&&term!==cleanQuery(query||'')){
+      (wording.includes(term)||(/^[a-z]{5,40}$/.test(term)&&wording.split(/[^a-z]+/).some(word=>nearWord(term,word))))&&term!==cleanQuery(query||'')){
       const refined=await products(term);
+      if(!wording.includes(term)&&refined.items.length)refined.aproximadas=true;
       if(refined.items.length||!matches.items.length){matches=refined;query=term;}
     }
     const paragraphs=[];
@@ -230,6 +268,16 @@ function createConsultation({key=process.env.GEMINI_API_KEY,model=process.env.GE
       if(service?.temas.includes(topic)){
         if(!paragraphs.includes(service.texto))paragraphs.push(service.texto);
       }else if(topic==='producto'){
+        if(plan.detalle&&!addition){
+          if(plan.fichaActual===true&&currentProduct&&(!term||(' '+fold(currentProduct.nombre)+' ').includes(' '+term+' ')))matches={items:[currentProduct]};
+          if(matches.items.length===1&&!matches.aproximadas){
+            cards=matches.items;nextReference=cards[0].id;
+            paragraphs.push(answerDetail(cards[0],plan.detalle));continue;
+          }
+          if(matches.items.length){
+            cards=matches.items.slice(0,3);paragraphs.push('¿Cuál de estos productos tienes en mente? Abre su ficha para consultarlo.');continue;
+          }
+        }
         if(!matches.items.length){paragraphs.push(query||followup?'No encontré esa referencia en el catálogo. ¿Con qué otro nombre la conoces?':'¿Cuál es el nombre del producto que buscas?');continue;}
         if(matches.items.length===1&&!matches.aproximadas)nextReference=matches.items[0].id;
         cards=matches.items.slice(0,3);

@@ -6,6 +6,47 @@ const generated=plan=>({status:'completed',output_text:JSON.stringify(plan)});
 const item={id:'p1',nombre:'Producto A',principioActivo:'Paracetamol',presentacion:'Caja',precio:1.4,stock:2,requiereReceta:false,proveedorId:'privado'};
 const withKey=options=>createConsultation({key:'test',products:async()=>({items:[]}),...options});
 
+test('explica el uso en la ficha, aclara marcas ambiguas y respeta preguntas clínicas',async()=>{
+  const solar={...item,id:'solar',nombre:'Protector solar Eucerin Photoaging Control FPS 50',categoria:'proteccion-solar',descripcion:'Protector solar facial Eucerin Photoaging Control FPS 50.'};
+  const crema={...item,id:'crema',nombre:'Crema Eucerin',descripcion:'Crema hidratante corporal.'};
+  const consult=withKey({findProduct:async()=>solar,products:async q=>({items:q==='eucerin'?[crema,solar]:q==='crema'?[crema]:[]}),generate:async()=>generated({temas:['salud']})});
+  const context={temaAnterior:'producto',referencia:'solar'};
+  for(const question of ['Eucerin pa q sirve?','¿Para qué sirve este producto?','¿Para qué sirve el Eucerin?']){
+    const result=await run(consult,question,context);
+    assert.equal(result.referencia,'solar');assert.match(result.texto,/proteger.*rostro/i);assert.equal(result.cantidadSolicitada,undefined);
+  }
+  assert.match((await run(consult,'Pa q sirve la crema?',context)).texto,/hidratante corporal/);
+  const ambiguous=await run(consult,'Eucerin pa q sirve?');
+  assert.equal(ambiguous.referencia,null);assert.equal(ambiguous.visualSummary.items.length,2);
+  assert.equal((await run(consult,'Eucerin pa q sirve si tengo alergia?',context)).tema,'salud');
+});
+
+test('interpreta una pregunta libre contra la ficha y no inventa composición ni advertencias',async()=>{
+  const product={...item,nombre:'Crema corporal',descripcion:'Crema hidratante corporal.',advertencias:'Uso externo.'};
+  for(const [pregunta,detalle,answer] of [['ñaño y esa cosita en qué me ayuda','uso',/hidratante corporal/],['alguna cosita q deba tener en cuenta','precauciones',/Uso externo/],['q trae por dentro esa vaina','composicion',/Paracetamol/]]){
+    let called=false;
+    const consult=withKey({findProduct:async()=>product,generate:async request=>{
+      called=true;assert.equal(JSON.parse(request.input).fichaActual.nombre,product.nombre);
+      return generated({temas:['producto'],detalle,fichaActual:true,cantidadSolicitada:2});
+    }});
+    const result=await run(consult,pregunta,{temaAnterior:'producto',referencia:item.id});
+    assert.ok(called);assert.match(result.texto,answer);assert.equal(result.cantidadSolicitada,undefined);
+  }
+});
+test('entiende sirbe, evita adivinar y mantiene la derivación para dosis mal escritas',async()=>{
+  const current={...item,descripcion:'Solución de limpieza.'};
+  const consult=createConsultation({key:'',findProduct:async()=>current,products:async()=>({items:[]})});
+  const ctx={temaAnterior:'producto',referencia:item.id};
+  assert.match((await run(consult,'pa k sirbe esto?',ctx)).texto,/limpieza/);
+  assert.equal((await run(consult,'ke docis le doy a mi bb?',ctx)).tema,'salud');
+});
+test('busca una marca corregida por el intérprete sólo si se parece al nombre escrito',async()=>{
+  const product={...item,nombre:'Crema Eucerin',descripcion:'Crema hidratante corporal.'};
+  const consult=withKey({products:async q=>({items:q==='eucerin'?[product]:[]}),generate:async()=>generated({temas:['producto'],producto:'eucerin',detalle:'uso'})});
+  const similar=await run(consult,'oye pana y ese eucerim qué hace');
+  assert.equal(similar.visualSummary.items[0].nombre,'Crema Eucerin');assert.equal(similar.referencia,null);
+  assert.equal((await run(consult,'oye pana y ese jabón qué hace')).referencia,null);
+});
 test('contesta existencias de la ficha actual y distingue una unidad, agotado y sólo consulta',async()=>{
   let product={...item,stock:1};
   const consult=createConsultation({key:'',products:async q=>({items:q==='eucerin'?[product]:[]}),findProduct:async id=>id===item.id?product:null});

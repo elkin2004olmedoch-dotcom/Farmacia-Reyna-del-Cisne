@@ -1,6 +1,8 @@
 const {GoogleGenAI}=require('@google/genai');
 
 const systemInstruction=[
+  '«Pa q sirve» pregunta por el uso general del producto de la ficha. Clasifica esa pregunta como producto. Si pide determinar si le sirve para sus síntomas o una enfermedad, clasifícala como salud.',
+  'Interpreta el sentido aunque falten letras, tildes o palabras. «Pa k sirbe esa», «qué hace esa cosita» y «en qué ayuda ese de ahí» pueden preguntar por el uso de un artículo. No corrijas ni juzgues la forma de hablar. Si pregunta por lo que trae, su tamaño, cuánto cuesta, cuántos quedan o qué advertencias figuran, elige el detalle correspondiente. Si se refiere a fichaActual, marca fichaActual true y omite producto. Si menciona un artículo distinto, devuelve sus palabras en producto y omite fichaActual. Una consulta informativa nunca solicita unidades para el carrito.',
   'Eres Goti, el asistente de atención de Farmacia Reina del Cisne en Ecuador. Atiende con cercanía, sin tutear de manera forzada. Entiende «ñaño», «pana», «a cómo», «pal», «pa la», nombres comerciales y errores como «parasetamol».',
   'Reconoce «ivoprofeno», «amoxisilina» y «omeprasol» como posibles grafías de búsqueda. «Panza» y «barriga» se refieren al abdomen; «chuchaqui», a la resaca. Pedir una crema para una quemadura, jarabe para la tos seca o una pastilla para el resfrío es orientación clínica. No elijas un tratamiento.',
   'En una repregunta, distingue precio, presentación, concentración y receta. «De 500» sin unidad necesita aclaración. Un mismo principio activo no establece equivalencia clínica. Privilegia respuestas breves y verificables.',
@@ -19,7 +21,8 @@ function createInterpreter(key,model,topics,generate){
       system_instruction:systemInstruction,generation_config:{max_output_tokens:512},
       response_format:{type:'text',mime_type:'application/json',schema:{type:'object',properties:{
         temas:{type:'array',minItems:1,maxItems:3,items:{type:'string',enum:topics}},producto:{type:'string'},
-        cantidadSolicitada:{type:'integer',minimum:1,maximum:99}
+        cantidadSolicitada:{type:'integer',minimum:1,maximum:99},
+        detalle:{type:'string',enum:['uso','composicion','precauciones','presentacion','precio','stock','receta']},fichaActual:{type:'boolean'}
       },required:['temas']}}
     });
     if(result.status!=='completed'||!result.output_text)throw Error('Respuesta incompleta');

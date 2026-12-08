@@ -5,10 +5,15 @@ test('Goti consulta las existencias de la ficha abierta y enlaza la ubicación',
   const goti=page.locator('farmacia-mascota');
   await goti.locator('#launcher').click();
   const input=goti.locator('#input');
+  await input.fill('Eucerin pa q sirve?');
+  await input.press('Enter');
+  await expect(goti.getByRole('log')).toContainText('proteger la piel del rostro del sol');
+  await expect(goti.locator('#form [type=submit]')).toBeEnabled();
   await input.fill('¿Cuántas unidades hay?');
   await input.press('Enter');
-  await expect(goti.getByRole('log')).toContainText(product.stock+' '+(product.stock===1?'unidad disponible':'unidades disponibles'));
+  await expect(goti.getByRole('log')).toContainText(product.stock+' '+(product.stock===1?'unidad disponible.':'unidades disponibles.'));
   await expect(goti.locator('.companion-card').first()).toContainText(product.nombre);
+  await expect(goti.locator('#form [type=submit]')).toBeEnabled();
   await input.fill('¿Dónde está la tienda?');
   await input.press('Enter');
   await expect(goti.getByRole('log')).toContainText('Puerto Quito');
