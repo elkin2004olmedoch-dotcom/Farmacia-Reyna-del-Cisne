@@ -11,6 +11,7 @@
 | [Kárdex del aula](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex) | Entradas, salidas y saldo por referencia interna, lote del fabricante o producto. Desde Compras por lote puedes abrir la referencia directamente. Requiere acceso administrativo. |
 | [Logs de administración](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=auditoria) | Acciones por administrador y cambios por tabla, con fecha de Ecuador. |
 | [Reto 3 · proveedores en Ember](https://farmacia-reina-del-cisne-aula.onrender.com/reto3.html#/proveedores) | Acceso por rol, alta, edición y baja lógica de proveedores. |
+| [Informe técnico del Reto 3](docs/INFORME-RETO-3.pdf) | Arquitectura, pruebas de compras e inventario, capturas del aula y guía para la defensa. |
 | [Frontend · frontend/](./frontend/) | Plantillas de las pantallas y generador del sitio. |
 | [Código del navegador · src/](./src/) | HTML publicado, estilos, modelos, vistas y controladores del cliente. |
 | [Código del backend · backend/](./backend/) | Servidor Express, rutas de la API, permisos y acceso a la base de datos. |
