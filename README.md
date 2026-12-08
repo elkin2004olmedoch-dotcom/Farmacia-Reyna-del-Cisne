@@ -124,7 +124,7 @@ Los workflows de verificación se ejecutan manualmente desde Actions. No hay com
 
 La web usa sesiones persistentes revocables, renovación rotatoria, cookies HttpOnly y defensa CSRF. La API se solicita desde el mismo dominio con un proxy fijo de Pages al backend existente. **¿Olvidaste tu contraseña?** envía un enlace de un solo uso y cierra sesiones al cambiar la clave. [Sesiones y recuperación](docs/SESIONES-Y-RECUPERACION.md).
 
-Antes de la migración 019, `setup:production` puede exigir un respaldo lógico de PostgreSQL cifrado con AES-256-GCM en un bucket privado separado. Comprueba su descarga e integridad antes de migrar y detiene el despliegue si falla. La clave permanece en variables privadas; no es un servicio de copias periódicas. [Alcance y recuperación del respaldo](docs/RESPALDO-POSTGRES.md).
+Antes de aplicar la migración 028 sobre una base PostgreSQL existente, `setup:production` exige un respaldo nuevo cifrado con AES-256-GCM en un bucket privado. Lo descarga, descifra y compara todas las filas y conteos antes de migrar. Tras las migraciones comprueba RLS y permisos para los tres roles de la Data API y registra el resultado sin datos de filas. [Alcance y recuperación del respaldo](docs/RESPALDO-POSTGRES.md).
 
 La guía de [protección de todas las tablas](docs/PROTECCION-DE-TABLAS.md) explica cómo comprobar los permisos efectivos de PostgreSQL, el cifrado en Supabase y los volúmenes de SQLite, sus temporales y sus respaldos locales.
 

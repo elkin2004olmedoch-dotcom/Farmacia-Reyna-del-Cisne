@@ -1,6 +1,6 @@
 const {randomBytes,randomUUID,createCipheriv,createDecipheriv,createHash}=require('node:crypto');
 
-const MIGRATION='202611230019_relational_normalization';
+const MIGRATION='202612070028_historial_cambios';
 const MAX_BYTES=64*1024*1024;
 const MAGIC=Buffer.from('FRCPG019\0');
 const fail=code=>{throw Object.assign(new Error('No se pudo verificar el respaldo PostgreSQL previo a la migración.'),{code});};
@@ -53,16 +53,22 @@ function decryptSnapshot(bytes,key){
   }catch{fail('BACKUP_INTEGRITY');}
 }
 
-async function readSnapshot(client){
+async function readSnapshot(client,configured=true){
   const {Prisma}=require('../node_modules/.prisma-farmacia-postgresql');
   const allowed=new Set([...Prisma.dmmf.datamodel.models.map(model=>model.dbName||model.name),'_prisma_migrations']);
   return client.$transaction(async tx=>{
     await tx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+    // PostgreSQL must raise an error if RLS would hide even one table's rows.
+    await tx.$executeRawUnsafe('SET LOCAL row_security = off');
+    if((await tx.$queryRawUnsafe('SELECT current_schema()::text AS schema'))[0]?.schema!=='public')fail('BACKUP_SCHEMA');
     const tables=await tx.$queryRawUnsafe("SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname='public' ORDER BY tablename");
+    if(!tables.length)return {skipped:true,reason:'empty-database'};
     if(!tables.some(table=>table.tablename==='_prisma_migrations')||tables.some(table=>!allowed.has(table.tablename)))fail('BACKUP_SCHEMA');
     const applied=await tx.$queryRawUnsafe('SELECT EXISTS(SELECT 1 FROM public."_prisma_migrations" WHERE migration_name=$1 AND finished_at IS NOT NULL AND rolled_back_at IS NULL) AS applied',MIGRATION);
-    if(applied[0]?.applied===true)return null;
-    const snapshot={version:1,provider:'postgresql',createdAt:new Date().toISOString(),tables:{},counts:{}};
+    if(applied[0]?.applied===true)return {skipped:true,reason:'already-applied'};
+    if(tables.length===1 && !(await tx.$queryRawUnsafe('SELECT 1 FROM public."_prisma_migrations" LIMIT 1')).length)return {skipped:true,reason:'empty-database'};
+    if(!configured)fail('BACKUP_CONFIG');
+    const snapshot={version:1,provider:'postgresql',beforeMigration:MIGRATION,createdAt:new Date().toISOString(),tables:{},counts:{}};
     let bytes=0;
     for(const {tablename:name} of tables){
       if(!/^(?:[A-Z][A-Za-z0-9]*|_prisma_migrations)$/.test(name))fail('BACKUP_SCHEMA');
@@ -89,7 +95,8 @@ async function boundedBody(response,limit){
 async function storeSnapshot(snapshot,config,{fetch:send=globalThis.fetch}={}){
   try{
     const encrypted=encryptSnapshot(snapshot,config.cipherKey);
-    const object='019-'+new Date().toISOString().replace(/[-:.]/g,'')+'-'+randomUUID()+'.bin';
+    const prefix=snapshot.beforeMigration===MIGRATION?'028':'019';
+    const object=prefix+'-'+new Date().toISOString().replace(/[-:.]/g,'')+'-'+randomUUID()+'.bin';
     const request=(pathname,options={})=>send(config.origin+'/storage/v1'+pathname,{...options,headers:{apikey:config.key,...options.headers},credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
     const bucketPath='/bucket/'+config.bucket;
     let bucket=await request(bucketPath);
@@ -117,14 +124,13 @@ async function storeSnapshot(snapshot,config,{fetch:send=globalThis.fetch}={}){
 
 async function snapshotPostgres({client,env=process.env,fetch:send=globalThis.fetch}={}){
   const config=configuration(env);
-  if(!config)return {skipped:true,reason:'not-configured'};
   let owned=false;
   try{
     const url=new URL(env.DATABASE_URL);
     if(!['postgres:','postgresql:'].includes(url.protocol))fail('BACKUP_CONFIG');
     if(!client){const {PrismaClient}=require('../node_modules/.prisma-farmacia-postgresql');client=new PrismaClient({datasources:{db:{url:env.DATABASE_URL}}});owned=true;}
-    const snapshot=await readSnapshot(client);
-    if(!snapshot)return {skipped:true,reason:'already-applied'};
+    const snapshot=await readSnapshot(client,Boolean(config));
+    if(snapshot.skipped)return snapshot;
     return await storeSnapshot(snapshot,config,{fetch:send});
   }catch(error){if(/^BACKUP_[A-Z_]+$/.test(error?.code||''))throw error;fail('BACKUP_DATABASE');}
   finally{if(owned)await client.$disconnect();}

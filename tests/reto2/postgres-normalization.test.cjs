@@ -24,15 +24,17 @@ test('PostgreSQL aislado migra019 sin perder lotes o códigos y protege consumo 
  const env={};for(const key of ['SystemRoot','PATH','Path','TEMP','TMP','USERPROFILE','LOCALAPPDATA','NODE_OPTIONS'])if(process.env[key])env[key]=process.env[key];
  Object.assign(env,{NODE_ENV:'test',DATABASE_URL:url.href,JWT_SECRET:randomBytes(48).toString('hex'),CORS_ORIGIN:'http://localhost:3000',IMAGE_STORAGE:'local',EMAIL_VERIFICATION_ENABLED:'false',CUSTOMER_REGISTRATION_REQUIRE_EMAIL:'false'});
  const migrate=()=>execFileSync(process.execPath,['node_modules/prisma/build/index.js','migrate','deploy','--schema',schema],{env,stdio:'pipe',windowsHide:true});
- migrate();const db=new PrismaClient({datasources:{db:{url:url.href}}});
+ const db=new PrismaClient({datasources:{db:{url:url.href}}});
  t.after(async()=>{await db.$disconnect();await control.$disconnect();});
+ const {snapshotPostgres,decryptSnapshot}=require('../../scripts/snapshot-postgres.cjs');
+ assert.deepEqual(await snapshotPostgres({client:db,env:{DATABASE_URL:url.href}}),{skipped:true,reason:'empty-database'});
+ migrate();
  const user=await db.usuario.create({data:{nombre:'Administrador SQL',email:'normal-pg@example.ec',telefono:'+593991234567',passwordHash:'synthetic',role:'admin'}});
  const product=await db.producto.create({data:{nombre:'Producto SQL',precio:5,stock:10,categoria:'cuidado',descripcion:'Producto sintético',imagen:'assets/images/producto-vitaminas.jpg',alt:'Envase'},select:{id:true}});
  const lot=await db.lote.create({data:{productoId:product.id,numero:'NORMAL-PG',vencimiento:'2090-01-01',stock:2,costoUnitario:1},select:{id:true}});
  await db.$executeRaw`INSERT INTO "MovimientoInventario" ("id","productoId","loteId","tipo","cantidad","motivo") VALUES ('normal-pg-movement',${product.id},${lot.id},'entrada',2,'Ingreso de lote histórico')`;
  const codes=['a'.repeat(20),'b'.repeat(20)],hashes=codes.map(code=>createHash('sha256').update(code).digest('hex'));
  await db.$executeRaw`INSERT INTO "AdminMfa" ("usuarioId","secretCipher","enabled","recoveryHashes") VALUES (${user.id},'synthetic-cipher',true,${JSON.stringify(hashes)})`;
- const {snapshotPostgres,decryptSnapshot}=require('../../scripts/snapshot-postgres.cjs');
  const cipherKey=randomBytes(32),backupEnv={DATABASE_URL:url.href,MIGRATION_BACKUP_KEY:cipherKey.toString('base64'),POSTGRES_BACKUP_BUCKET:'farmacia-respaldos',SUPABASE_URL:'https://snapshot-fixture.supabase.co',SUPABASE_SECRET_KEY:'sb_secret_'+'s'.repeat(32)};
  let ciphertext,networkCalls=0,concurrentWrite=false;
  const storage=async(value,options={})=>{
@@ -71,6 +73,26 @@ test('PostgreSQL aislado migra019 sin perder lotes o códigos y protege consumo 
  execFileSync(process.execPath,['node_modules/prisma/build/index.js','migrate','resolve','--rolled-back',name,'--schema',schema],{env,stdio:'pipe',windowsHide:true});
  migrate();
  // After proving the historical transition, exercise the current application against its full schema.
+ const auditMigration='202612070028_historial_cambios';
+ fs.cpSync(migrations,staged,{recursive:true,filter:file=>!/^\d{12}_/.test(path.basename(file))||path.basename(file)<auditMigration});
+ migrate();
+ await assert.rejects(snapshotPostgres({client:db,env:{DATABASE_URL:url.href},fetch:storage}),error=>error.code==='BACKUP_CONFIG');
+ await assert.rejects(snapshotPostgres({client:db,env:backupEnv,fetch:async(value,options)=>{
+   const response=await storage(value,options);
+   return new URL(value).pathname.includes('/object/authenticated/')?new Response('alterado'):response;
+ }}),error=>error.code==='BACKUP_INTEGRITY');
+ const fresh=await snapshotPostgres({client:db,env:backupEnv,fetch:storage});
+ assert.match(fresh.object,/^028-/);
+ const beforeAudit=decryptSnapshot(ciphertext,cipherKey);
+ assert.equal(beforeAudit.beforeMigration,auditMigration);
+ const expectedTables=require('../../node_modules/.prisma-farmacia-postgresql').Prisma.dmmf.datamodel.models
+   .map(model=>model.dbName||model.name).filter(table=>table!=='CambioTabla').concat('_prisma_migrations');
+ assert.deepEqual(Object.keys(beforeAudit.tables).sort(),expectedTables.sort());
+ for(const table of expectedTables){
+   const rows=await db.$queryRawUnsafe('SELECT row_to_json(t)::text AS row FROM public."'+table+'" t');
+   assert.equal(fresh.counts[table],rows.length);
+   assert.deepEqual([...beforeAudit.tables[table]].sort(),rows.map(row=>row.row).sort());
+ }
  fs.cpSync(migrations,staged,{recursive:true});
  migrate();
  const savedNetworkCalls=networkCalls;

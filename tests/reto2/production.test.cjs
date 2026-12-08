@@ -5,6 +5,11 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {EventEmitter} = require('node:events');
 const {productionEnvironment, runSetup} = require('../../scripts/setup-production.cjs');
+function stepOutput(args, fallback) {
+  if(args[0]==='scripts/snapshot-postgres.cjs') return JSON.stringify({object:'028-20261208T010203000Z-12345678-0000-4000-8000-000000000000.bin'});
+  if(args[0]==='scripts/verificar-permisos-postgres.cjs') return JSON.stringify({tables:39,roles:3});
+  return fallback;
+}
 
 // These values are synthetic. No test connects to PostgreSQL or reads .env.
 const valid = () => ({
@@ -40,9 +45,9 @@ test('producción acepta Secret key sin legacy y prioriza la nueva sin imprimirl
   const messages = [], calls = [];
   runSetup({env, logger: {info: value => messages.push(value)}, run: (...args) => {
     calls.push(args);
-    return {status: 0, stdout: env.SUPABASE_SECRET_KEY, stderr: env.SUPABASE_SECRET_KEY};
+    return {status: 0, stdout: stepOutput(args[1],env.SUPABASE_SECRET_KEY), stderr: env.SUPABASE_SECRET_KEY};
   }});
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 7);
   assert.equal(calls[0][2].env.SUPABASE_SECRET_KEY, env.SUPABASE_SECRET_KEY);
   assert.ok(!messages.join('\n').includes(env.SUPABASE_SECRET_KEY));
   assert.equal(productionEnvironment({...env, SUPABASE_SECRET_KEY: '', SUPABASE_SERVICE_ROLE_KEY: valid().SUPABASE_SERVICE_ROLE_KEY}).SUPABASE_SECRET_KEY, '');
@@ -85,14 +90,16 @@ test('preparación usa el cliente separado, migraciones y seed; no imprime secre
   const env = valid();
   runSetup({env, logger: {info: value => messages.push(value)}, run: (...args) => {
     calls.push(args);
-    return {status: 0, stdout: env.DATABASE_URL + env.ADMIN_PASSWORD, stderr: env.SUPABASE_SERVICE_ROLE_KEY};
+    return {status: 0, stdout: stepOutput(args[1],env.DATABASE_URL + env.ADMIN_PASSWORD), stderr: env.SUPABASE_SERVICE_ROLE_KEY};
   }});
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 7);
   assert.deepEqual(calls[0][1], ['node_modules/prisma/build/index.js', 'generate', '--schema', 'backend/prisma/postgresql/schema.prisma']);
-  assert.deepEqual(calls[1][1].slice(1, 3), ['migrate', 'deploy']);
-  assert.deepEqual(calls[2][1], ['backend/prisma/seed.cjs']);
-  assert.deepEqual(calls[3][1], ['scripts/sync-catalog.cjs']);
-  assert.deepEqual(calls[4][1], ['frontend/build-frontend.cjs']);
+  assert.deepEqual(calls[1][1], ['scripts/snapshot-postgres.cjs']);
+  assert.deepEqual(calls[2][1].slice(1, 3), ['migrate', 'deploy']);
+  assert.deepEqual(calls[3][1], ['scripts/verificar-permisos-postgres.cjs']);
+  assert.deepEqual(calls[4][1], ['backend/prisma/seed.cjs']);
+  assert.deepEqual(calls[5][1], ['scripts/sync-catalog.cjs']);
+  assert.deepEqual(calls[6][1], ['frontend/build-frontend.cjs']);
   assert.equal(calls[0][2].env.HOST, '0.0.0.0');
   assert.equal(calls[0][2].stdio, 'pipe');
   const output = messages.join('\n');
@@ -101,20 +108,20 @@ test('preparación usa el cliente separado, migraciones y seed; no imprime secre
 
 test('SKIP_INITIAL_SEED permite migrar una base vacía antes de importar datos privados', () => {
   const calls = [];
-  runSetup({env: {...valid(), SKIP_INITIAL_SEED: 'true'}, logger: {info() {}}, run: (command, args) => {calls.push(args); return {status: 0};}});
-  assert.equal(calls.length, 4);
+  runSetup({env: {...valid(), SKIP_INITIAL_SEED: 'true'}, logger: {info() {}}, run: (command, args) => {calls.push(args); return {status: 0,stdout:args[0]==='scripts/snapshot-postgres.cjs'?'{"skipped":true,"reason":"empty-database"}':stepOutput(args)};}});
+  assert.equal(calls.length, 6);
   assert.ok(!calls.some(args => args[0] === 'backend/prisma/seed.cjs'));
-  assert.deepEqual(calls[2], ['scripts/sync-catalog.cjs']);
+  assert.deepEqual(calls[4], ['scripts/sync-catalog.cjs']);
 });
 
 test('el alias administrativo se prepara después de migrar sin imprimir el hash privado', () => {
   const calls=[],messages=[];
   const hash='$2b$12$'+'A'.repeat(53);
   const env={...valid(),SKIP_INITIAL_SEED:'true',ADMIN_USERNAME:'administrador',ADMIN_LOGIN_PASSWORD_HASH:hash};
-  runSetup({env,logger:{info:value=>messages.push(value)},run:(command,args,options)=>{calls.push({args,options});return {status:0,stdout:hash};}});
-  assert.equal(calls.length,5);
-  assert.deepEqual(calls[2].args,['scripts/provision-admin.cjs']);
-  assert.equal(calls[2].options.env.ADMIN_LOGIN_PASSWORD_HASH,hash);
+  runSetup({env,logger:{info:value=>messages.push(value)},run:(command,args,options)=>{calls.push({args,options});return {status:0,stdout:stepOutput(args,hash)};}});
+  assert.equal(calls.length,7);
+  assert.deepEqual(calls[4].args,['scripts/provision-admin.cjs']);
+  assert.equal(calls[4].options.env.ADMIN_LOGIN_PASSWORD_HASH,hash);
   assert.ok(!messages.join('\n').includes(hash));
   for(const patch of [{ADMIN_USERNAME:'../admin'},{ADMIN_LOGIN_PASSWORD_HASH:'invalid'}]){
     let executed=false;
@@ -126,10 +133,13 @@ test('el alias administrativo se prepara después de migrar sin imprimir el hash
 test('el respaldo privado se verifica antes de migrar y su fallo detiene el despliegue', () => {
   const env={...valid(),SUPABASE_SECRET_KEY:'sb_secret_'+'s'.repeat(32),MIGRATION_BACKUP_KEY:Buffer.alloc(32,7).toString('base64'),POSTGRES_BACKUP_BUCKET:'farmacia-respaldos'};
   const calls=[],messages=[];
-  runSetup({env,logger:{info:value=>messages.push(value)},run:(command,args)=>{calls.push(args);return {status:0,stdout:env.MIGRATION_BACKUP_KEY};}});
+  runSetup({env,logger:{info:value=>messages.push(value)},run:(command,args)=>{calls.push(args);return {status:0,stdout:stepOutput(args,env.MIGRATION_BACKUP_KEY)};}});
   assert.deepEqual(calls.slice(0,3).map(args=>args[0]),['node_modules/prisma/build/index.js','scripts/snapshot-postgres.cjs','node_modules/prisma/build/index.js']);
   assert.deepEqual(calls[2].slice(1,3),['migrate','deploy']);
   assert(!messages.join('\n').includes(env.MIGRATION_BACKUP_KEY));
+  assert(messages.some(message=>message.startsWith('Respaldo PostgreSQL 028 verificado')));
+  assert(messages.some(message=>message.includes('39 tablas, 3 roles')));
+  assert.throws(()=>runSetup({env,logger:{info(){}},run:()=>({status:0,stdout:env.MIGRATION_BACKUP_KEY})}),/comprobante verificable/);
   let executed=0;
   assert.throws(()=>runSetup({env,logger:{info(){}},run:()=>({status:++executed===2?1:0})}),/Verificar respaldo PostgreSQL/);
   assert.equal(executed,2);
@@ -138,11 +148,11 @@ test('el respaldo privado se verifica antes de migrar y su fallo detiene el desp
 test('fallo de migración detiene seed y frontend sin exponer stderr ni cadenas privadas', () => {
   let calls = 0;
   const secret = valid().DATABASE_URL;
-  assert.throws(() => runSetup({env: valid(), logger: {info() {}}, run: () => {
+  assert.throws(() => runSetup({env: valid(), logger: {info() {}}, run: (command,args) => {
     calls++;
-    return calls === 1 ? {status: 0} : {status: 1, stderr: secret};
+    return calls < 3 ? {status: 0,stdout:stepOutput(args)} : {status: 1, stderr: secret};
   }}), error => /Aplicar migraciones PostgreSQL/.test(error.message) && !error.message.includes(secret));
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   assert.throws(() => runSetup({env: valid(), logger: {info() {}}, run: () => {throw new Error(secret);}}), error => !error.message.includes(secret));
 });
 

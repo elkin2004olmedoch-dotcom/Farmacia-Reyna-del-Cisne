@@ -98,6 +98,8 @@ test('PostgreSQL temporal protege cada modelo, el historial Prisma y detecta nue
   migrate();
   const models = [...fs.readFileSync(schema,'utf8').matchAll(/^model (\w+) \{/gm)].map(item => item[1]);
   const expected = [...models,'_prisma_migrations'].sort();
+  const {verifyPermissions} = require('../../scripts/verificar-permisos-postgres.cjs');
+  assert.deepEqual(await verifyPermissions(db),{tables:expected.length,roles:3});
   const sql = fs.readFileSync(path.join(root,'scripts/verificar-permisos-postgres.sql'), 'utf8');
   const rows = await db.$queryRawUnsafe(sql);
   for (const role of ['public','anon','authenticated']) {
@@ -107,6 +109,7 @@ test('PostgreSQL temporal protege cada modelo, el historial Prisma y detecta nue
   }
   assert(rows.find(row => row.rol === 'anon' && row.tabla === 'ajena').tiene_privilegios);
   await db.$executeRawUnsafe('GRANT SELECT ("nombre") ON public."Usuario" TO authenticated');
+  await assert.rejects(verifyPermissions(db), /permisos/);
   assert((await db.$queryRawUnsafe(sql)).find(row => row.tabla === 'Usuario' && row.rol === 'authenticated').tiene_privilegios);
   await db.$executeRawUnsafe('GRANT EXECUTE ON FUNCTION public.farmacia_conservar_historial() TO anon');
   assert((await db.$queryRawUnsafe(sql)).find(row => row.tabla === 'CambioTabla' && row.rol === 'anon').puede_ejecutar_funcion_historial);

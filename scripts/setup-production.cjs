@@ -18,7 +18,7 @@ function productionEnvironment(input) {
   if (env.NODE_ENV !== 'production') throw new Error('setup:production requiere NODE_ENV=production.');
   let database;
   try { database = new URL(env.DATABASE_URL); } catch { throw new Error('DATABASE_URL debe ser una conexión PostgreSQL privada.'); }
-  if (!['postgresql:', 'postgres:'].includes(database.protocol) || !database.hostname || !database.username || !database.password || database.pathname === '/' || !['require', 'verify-ca', 'verify-full'].includes(database.searchParams.get('sslmode'))) {
+  if (!['postgresql:', 'postgres:'].includes(database.protocol) || !database.hostname || !database.username || !database.password || database.pathname === '/' || ![null,'public'].includes(database.searchParams.get('schema')) || !['require', 'verify-ca', 'verify-full'].includes(database.searchParams.get('sslmode'))) {
     throw new Error('DATABASE_URL requiere PostgreSQL con credenciales, nombre de base y sslmode=require (o verify-full).');
   }
   if (!env.CORS_ORIGIN && env.RENDER_EXTERNAL_URL) {
@@ -58,8 +58,9 @@ function productionEnvironment(input) {
 function runSetup({env = process.env, run = spawnSync, logger = console} = {}) {
   const productionEnv = productionEnvironment(env);
   const steps = [['Generar cliente PostgreSQL', ['node_modules/prisma/build/index.js', 'generate', '--schema', schema]]];
-  if (productionEnv.MIGRATION_BACKUP_KEY) steps.push(['Verificar respaldo PostgreSQL previo', ['scripts/snapshot-postgres.cjs']]);
+  steps.push(['Verificar respaldo PostgreSQL previo', ['scripts/snapshot-postgres.cjs']]);
   steps.push(['Aplicar migraciones PostgreSQL', ['node_modules/prisma/build/index.js', 'migrate', 'deploy', '--schema', schema]]);
+  steps.push(['Verificar permisos de tablas y funciones', ['scripts/verificar-permisos-postgres.cjs']]);
   if (productionEnv.SKIP_INITIAL_SEED !== 'true') steps.push(['Preparar catálogo y administrador', ['backend/prisma/seed.cjs']]);
   if (productionEnv.ADMIN_USERNAME) steps.push(['Configurar acceso administrativo', ['scripts/provision-admin.cjs']]);
   steps.push(['Incorporar referencias verificadas para consulta', ['scripts/sync-catalog.cjs']]);
@@ -71,6 +72,20 @@ function runSetup({env = process.env, run = spawnSync, logger = console} = {}) {
     try { result = run(process.execPath, args, {cwd: root, env: productionEnv, stdio: 'pipe', maxBuffer: 10 * 1024 * 1024}); }
     catch { throw new Error(`Falló el paso: ${label}. Revisa la configuración privada y la conexión del servicio.`); }
     if (!result || result.error || result.status !== 0) throw new Error(`Falló el paso: ${label}. Revisa la configuración privada y la conexión del servicio.`);
+    if(args[0]==='scripts/snapshot-postgres.cjs' || args[0]==='scripts/verificar-permisos-postgres.cjs'){
+      let receipt;
+      try { receipt=JSON.parse(String(result.stdout)); } catch {}
+      if(args[0]==='scripts/snapshot-postgres.cjs'){
+        if(receipt?.skipped===true && receipt.reason==='empty-database')logger.info('Base PostgreSQL nueva sin tablas de aplicación.');
+        else if(receipt?.skipped===true && receipt.reason==='already-applied')logger.info('Migración 028 previamente aplicada.');
+        else if(typeof receipt?.object==='string' && /^028-\d{8}T\d{9}Z-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.bin$/.test(receipt.object))
+          logger.info('Respaldo PostgreSQL 028 verificado por descarga y descifrado: '+receipt.object);
+        else throw new Error('Falta el comprobante verificable del respaldo PostgreSQL previo.');
+      } else {
+        if(!Number.isSafeInteger(receipt?.tables) || receipt.tables<1 || receipt.roles!==3)throw new Error('Falta el comprobante de permisos PostgreSQL.');
+        logger.info(`Permisos PostgreSQL verificados: ${receipt.tables} tablas, ${receipt.roles} roles.`);
+      }
+    }
   }
   logger.info('Preparación de producción completada. Ejecuta npm start.');
 }
