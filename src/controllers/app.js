@@ -29,6 +29,9 @@ async function renderPage(page){
       (document.activeElement===document.body||document.activeElement?.matches('a.skip-link'));
     main.inert=false;
     if(waitingForContent)main.focus();
+    else if(page==='admin' && new URLSearchParams(location.search).has('registro')){
+      main.querySelector('[data-companion-record]')?.focus();
+    }
   }catch(error){message(error.message,true,true);document.querySelectorAll('[data-loading]').forEach(el=>el.textContent='No se pudieron cargar los datos. Intenta nuevamente.');}
 }
 async function initialize() {

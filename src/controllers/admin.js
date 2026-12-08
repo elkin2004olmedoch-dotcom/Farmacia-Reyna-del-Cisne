@@ -150,7 +150,6 @@ export async function adminController() {
     if(form===forms.productos){const file=document.getElementById('product-image-file');file.setAttribute('aria-invalid',String(Boolean(issues.imagen)));const note=document.getElementById('product-imagen-error');if(note){note.textContent=issues.imagen || '';note.hidden=!issues.imagen;}if(Object.keys(issues)[0]==='imagen')file.focus();}
     return valid;
   }
-  function focusRecord(node,table){requestAnimationFrame(()=>{if(auth.isAdmin&&name===table&&node.isConnected){node.focus();node.scrollIntoView({block:'nearest'});}});}
   async function linkedDeliveryRecord(table,id,silent){
     const area=document.getElementById('admin-table');
     adminSectionView('pedidos');document.getElementById('admin-table-choice').hidden=true;
@@ -166,7 +165,7 @@ export async function adminController() {
       const record=found.record,card=document.createElement('article');card.className='admin-card';card.tabIndex=-1;card.dataset.companionRecord=id;
       const fields=table==='zonas'?[['Registro',record.id],['Nombre',record.nombre],['Provincia',record.provincia],['Cantón',record.canton],['Tarifa en USD',record.tarifaCentavos==null?'Por confirmar':(record.tarifaCentavos/100).toFixed(2)],['Activa',record.activa?'Sí':'No'],['Versión',record.version]]:[['Registro',record.id],['Pedido',record.pedidoId],['Estado',record.estado],['Repartidor',record.repartidor?.nombre||'Sin asignar'],['Versión',record.version]];
       const list=document.createElement('dl');for(const [label,value] of fields){const term=document.createElement('dt'),description=document.createElement('dd');term.textContent=label;description.textContent=value??'—';list.append(term,description);}card.append(list);
-      const link=document.createElement('a');link.href='entregas.html';link.className='text-link';link.textContent='Gestionar entregas y cobertura';card.append(link);preserveFocus(area,()=>area.replaceChildren(card));document.getElementById('admin-page-info').textContent='Registro localizado';if(!silent)focusRecord(card,table);
+      const link=document.createElement('a');link.href='entregas.html';link.className='text-link';link.textContent='Gestionar entregas y cobertura';card.append(link);preserveFocus(area,()=>area.replaceChildren(card));document.getElementById('admin-page-info').textContent='Registro localizado';
     }catch(error){if(auth.isAdmin&&name===table)area.textContent='No se pudo consultar el registro. Vuelve a abrir Ver registro para intentarlo de nuevo.';throw error;}
     finally{area.removeAttribute('aria-busy');}
   }
@@ -441,7 +440,7 @@ export async function adminController() {
       const table=name,found=await findCompanionRecord({table,record:requestedRecord,first:page===1?result:null,load:administration.table,allowed:()=>auth.isAdmin&&name===table&&document.getElementById('admin-table')?.isConnected});
       if(!found)throw new Error('El registro ya no está disponible o no pertenece a esta sección.');
       if(page!==found.page){page=found.page;await render({loadedResult:found.result});}
-      if(auth.isAdmin&&name===table){const index=result.items.findIndex(row=>row.id===requestedRecord),row=document.querySelectorAll('#admin-table tbody tr')[index];if(row){row.tabIndex=-1;row.dataset.companionRecord=requestedRecord;focusRecord(row,table);}}
+      if(auth.isAdmin&&name===table){const index=result.items.findIndex(row=>row.id===requestedRecord),row=document.querySelectorAll('#admin-table tbody tr')[index];if(row){row.tabIndex=-1;row.dataset.companionRecord=requestedRecord;}}
     }
   }catch(error){message(error.message,true,true);}
   async function navigate(section){

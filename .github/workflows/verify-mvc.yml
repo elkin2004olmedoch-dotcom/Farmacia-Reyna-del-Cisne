@@ -99,6 +99,10 @@ jobs:
           node -e 'if(!/^# skipped 0\r?$/m.test(require("node:fs").readFileSync("ci-zip.tap","utf8")))process.exit(1)'
 
   browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -114,15 +118,17 @@ jobs:
           git diff --exit-code -- src/reto3.html src/assets/reto3/
       - run: npx --no-install playwright install --with-deps chrome
       - name: Navegador Ember, autenticación y CRUD de proveedores
+        if: matrix.shard == 1
         run: npx --no-install playwright test --config tests/reto3/playwright.config.cjs
       - name: Navegador MVC, escritorio y móvil
-        run: npm run test:browser
+        run: npm run test:browser -- --shard=${{ matrix.shard }}/4
       - name: Pages con orígenes separados
+        if: matrix.shard == 1
         run: npx --no-install playwright test --config tests/reto2/pages.config.cjs
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
-          name: mvc-browser-failure
+          name: mvc-browser-failure-${{ matrix.shard }}
           path: |
             test-results/*-browser-results.json
             tests/reto2/test-results/reto2-artifacts/
