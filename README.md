@@ -101,6 +101,44 @@ Tienda y gestión farmacéutica con sede en Puerto Quito y cobertura configurabl
 
 La cobertura nacional comienza con envío gratuito; Puerto Quito conserva su tarifa local. Si no se localiza el destino, el checkout selecciona retiro y exige confirmar nuevamente. La ventana de tarjetas valida datos sintéticos sin efectuar cobros. [Pagos y cobertura nacional](docs/PAGOS-Y-COBERTURA-NACIONAL.md).
 
+## Reto 3 · requisitos, tablas y defensa
+
+El módulo que se presenta es **Gestión de proveedores**. Ember.js es el framework aprobado por el docente para esta entrega. Un administrador puede registrar un proveedor, consultarlo, modificar sus datos y desactivarlo. La baja lógica conserva las compras que ya se hicieron a ese proveedor. El módulo reutiliza la API REST del Reto 2 y la identidad visual de la tienda del Reto 1. [Abrir el módulo en Render](https://farmacia-reina-del-cisne-aula.onrender.com/reto3.html#/proveedores) · [Informe en PDF](docs/INFORME-RETO-3.pdf)
+
+### Qué mostrar por cada requisito
+
+| Clase | Qué implementamos | Cómo demostrarlo |
+| --- | --- | --- |
+| 12 · Seguridad básica | Inicio de sesión con JWT, contraseñas con bcrypt, autorización por rol en Express, validación de entradas y CORS. | Abre el listado administrativo sin sesión para ver el 401. Con una sesión de cliente la API devuelve 403. Explica tres riesgos y el control que corresponde a cada uno. [Middleware](backend/middleware/auth.cjs) · [Validadores](backend/middleware/validation.cjs) · [Tres riesgos OWASP](#tres-riesgos-owasp-y-sus-mitigaciones) |
+| 13 · Interfaz y estado | Rutas de Ember, layout compartido, componente de formulario, plantillas para carga y acceso restringido, cuadrícula Bootstrap y estilos propios. El controlador conserva el registro en edición, los errores y el estado de la operación. | Abre el listado, selecciona un proveedor y muestra cómo el mismo formulario permite crear y editar. [Router](frontend/reto3/app.js) · [Plantillas](frontend/reto3/templates/) · [Controladores](frontend/reto3/controllers.js) · [Entrada HTML y CSS](frontend/reto3/index.html) |
+| 13 · Integración cliente-servidor | Fetch consume el CRUD de Express. Prisma lee y escribe en la tabla de proveedores. | En **F12 → Red → Fetch/XHR**, muestra GET al listar, POST al crear, PUT al editar y DELETE al desactivar. Abre la carga útil y la respuesta JSON. [Modelo del frontend](frontend/reto3/models/suppliers.mjs) · [Endpoints](backend/routes/index.cjs#L78-L83) · [Modelo del backend](backend/models/proveedores.cjs) |
+| 14 · Pruebas y calidad | Pruebas unitarias con Node, pruebas de navegador con Playwright y análisis estático con ESLint. | Enseña las pruebas de CRUD, permisos, segundo factor, recuperación de errores y edición concurrente. Para reproducirlas usa `npm run test:reto3`. Para análisis estático usa `npm run lint:reto3`. [Unitarias](tests/reto3/suppliers.test.cjs) · [Navegador](tests/reto3/suppliers.spec.cjs) · [ESLint](frontend/reto3/eslint.config.cjs) |
+| 14 · Rendimiento | El servidor pagina el listado. La compilación precompila las plantillas y minifica JavaScript. | En Red, muestra los parámetros de página y el total recibido. En el compilador, señala dónde se prepara el JavaScript que recibe el navegador. [Paginación](frontend/reto3/models/suppliers.mjs) · [Compilación](frontend/reto3/build.cjs) |
+| 15 · Despliegue y monitoreo | Render publica la aplicación. El servidor lee su configuración del entorno. Los errores internos se registran con un identificador de petición. | Abre el módulo desplegado, recarga el listado y revisa la respuesta HTTP. El identificador permite relacionar un error con el registro del servidor. [Configuración de despliegue](render.yaml) · [Variables de entorno](.env.example) · [Manejo de errores](backend/middleware/errors.cjs) · [Verificaciones automáticas](.github/workflows/verify-mvc.yml) |
+| 16 · Entrega y defensa | Repositorio con frontend y backend, URL pública, informe técnico en PDF y recorrido para la presentación oral. | Abre el historial de commits, la aplicación y el informe con capturas. Cierra explicando qué ocurre si dos administradores editan el mismo proveedor. [Historial](https://github.com/elkin2004olmedoch-dotcom/Farmacia-Reyna-del-Cisne/commits/main/) · [Informe](docs/INFORME-RETO-3.pdf) · [Recorrido técnico](#6-enlaces-para-la-defensa-técnica) |
+
+### Tablas del sistema y su relación con el reto
+
+Los dos esquemas Prisma declaran **38 modelos**. La pantalla Ember administra `Proveedor`. Las demás tablas sostienen el negocio que comparte ese backend. Cada esquema muestra campos, claves y relaciones. [SQLite del aula](backend/prisma/schema.prisma) · [PostgreSQL de la principal](backend/prisma/postgresql/schema.prisma) · [Migraciones SQL](backend/prisma/postgresql/migrations/)
+
+| Área | Tablas | Qué permiten explicar |
+| --- | --- | --- |
+| Abastecimiento e inventario | `Proveedor`, `CompraProveedor`, `Lote`, `MovimientoInventario`, `MovimientoLote`, `PedidoDetalleLote` | La compra tiene una cabecera con proveedor y fecha. Sus lotes detallan la recepción por producto. El kárdex vincula movimientos con lotes y cada línea vendida puede identificar los lotes que aportaron unidades. |
+| Catálogo | `Producto`, `Promocion`, `RevisionCatalogo` | Fichas, promociones y control de cambios del catálogo. |
+| Clientes, roles y cuenta | `Usuario`, `Rol`, `UsuarioRol`, `DireccionGuardada`, `Favorito`, `ResenaProducto` | Identidad del usuario, asignación del rol y datos de su cuenta. |
+| Registro y autenticación | `RegistroPendiente`, `EmailVerification`, `PasswordReset`, `SesionWeb`, `SesionMovil`, `AdminMfa`, `AdminMfaRecuperacion` | Verificación de correo, recuperación de acceso, sesiones y segundo factor administrativo. |
+| Ventas y pagos | `Pedido`, `PedidoDetalle`, `PedidoEstado`, `Pago`, `PagoPractica` | Cabecera del pedido, líneas de productos, historial de estados y registro de pagos. |
+| Entregas | `ZonaEntrega`, `ZonaEntregaTarifa`, `Entrega`, `EntregaIncidencia` | Cobertura, tarifas por zona, reparto e incidencias. |
+| Facturación | `ConfiguracionFiscal`, `ConfiguracionEmisor`, `SecuenciaFactura`, `FacturaPedido` | Configuración fiscal, emisor, numeración y documento vinculado al pedido. |
+| Auditoría e inicialización | `AuditoriaAdmin`, `CambioTabla`, `Semilla` | Acciones administrativas, cambios por tabla y control de inicialización de datos. |
+
+### Guion breve de la defensa oral
+
+1. **Abre Proveedores en Ember.** «Conservamos Express y Prisma del reto anterior. Esta interfaz consume la misma API desde un frontend por componentes».
+2. **Crea un proveedor de práctica en el aula.** En Red, selecciona el POST y su respuesta 201. «El formulario envía JSON. Express comprueba la sesión, el rol y los campos antes de que Prisma guarde el registro».
+3. **Edita, recarga y desactiva el proveedor.** «La recarga vuelve a consultar la base. Guardamos la fecha de actualización para detectar si otra sesión editó el registro. Al desactivarlo conservamos su historial de compras».
+4. **Enseña la evidencia.** Abre la prueba de acceso con rol cliente y la de edición concurrente. «Aprendimos a comprobar tanto el camino correcto como lo que pasa si faltan permisos o si dos personas intentan guardar cambios sobre la misma versión». [Pruebas de los dos casos](tests/reto3/suppliers.spec.cjs)
+
 ## Cómo presentar los tres retos
 
 ### Accesos para la defensa
