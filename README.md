@@ -25,7 +25,7 @@
 
 ### 3. API REST y manejo de errores
 
-Para la defensa, sigue la [petición del frontend](#del-botón-guardar-al-endpoint), identifica los [controles del backend](#seguridad-básica-de-la-api) y muestra los [tres riesgos OWASP con sus archivos y pruebas](#tres-riesgos-owasp-y-sus-mitigaciones).
+Para la defensa, muestra primero [cómo el frontend pide información](#cómo-el-frontend-pide-información), luego [cómo guarda un proveedor](#del-botón-guardar-al-endpoint). Completa el recorrido con los [controles del backend](#seguridad-básica-de-la-api) y los [tres riesgos OWASP con sus archivos y pruebas](#tres-riesgos-owasp-y-sus-mitigaciones).
 
 | Enlace | Qué puedes ver |
 | --- | --- |
@@ -34,6 +34,15 @@ Para la defensa, sigue la [petición del frontend](#del-botón-guardar-al-endpoi
 | [Frontend · Configuración de la API](./frontend/config.js#L2-L7) | Aquí se define el origen y se construyen las rutas bajo `/api`. El [cliente Fetch](./src/models/api.js#L21) usa esa URL para enviar cada petición. |
 | [API REST · Ver un producto en JSON](https://farmacia-reina-del-cisne-aula.onrender.com/api/productos/solar) | Consulta pública de la ficha de Eucerin. |
 | [API REST · Dónde se devuelve un error en JSON](./backend/middleware/errors.cjs#L17) | Si falta la sesión, el [control de acceso genera el error 401](./backend/middleware/auth.cjs#L11). El manejador devuelve el estado HTTP, el código, el mensaje y el identificador de la petición. |
+
+#### Cómo el frontend pide información
+
+1. **Abrir la pantalla.** La [ruta de Ember](./frontend/reto3/app.js#L39-L40) llama a `suppliers.list()`. El [modelo del frontend](./frontend/reto3/models/suppliers.mjs#L20) solicita la primera página de proveedores.
+2. **Enviar la consulta.** El [cliente administrativo](./src/models/admin.js#L10) prepara la ruta y [Fetch](./src/models/api.js#L21) envía `GET /api/admin/proveedores?page=1&pageSize=20` al mismo dominio.
+3. **Leer la base de datos.** La [ruta GET de Express](./backend/routes/index.cjs#L78) comprueba sesión, rol y paginación. El [controlador](./backend/controllers/inventario.cjs#L9) llama al [modelo de Prisma](./backend/models/proveedores.cjs#L15), que lee los registros de esa página y cuenta el total.
+4. **Mostrar la respuesta.** El controlador devuelve los datos en JSON. El [cliente lee la respuesta](./src/models/api.js#L45-L54) y la [plantilla de Ember](./frontend/reto3/templates/proveedores.hbs#L18) recorre los registros para mostrarlos.
+
+Para verlo en el aula, inicia sesión como administrador, abre **F12 → Red → Fetch/XHR** y recarga [Proveedores](https://farmacia-reina-del-cisne-aula.onrender.com/reto3.html#/proveedores). Selecciona la petición GET y abre **Respuesta** para ver los registros en `data.items` y el total en `data.total`.
 
 #### Del botón Guardar al endpoint
 
