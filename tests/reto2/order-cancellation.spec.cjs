@@ -17,11 +17,16 @@ async function fixture(page,request,{lines=1}={}){
 async function accessible(page){expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);}
 test('cancelar modal conserva pedido y foco; aceptar restaura stock y muestra comprobante único',async({page,request},testInfo)=>{
  const data=await fixture(page,request,{lines:9}),button=page.locator('[data-order-cancel]'),dialog=page.locator('#confirm-dialog');
+ const closeAndReturn=async action=>{
+   const closed=await dialog.evaluateHandle(element=>({done:new Promise(resolve=>element.addEventListener('close',()=>resolve(true),{once:true}))}));
+   try{await action();await closed.evaluate(event=>event.done);}finally{await closed.dispose();}
+   await expect(button).toBeFocused();
+ };
  await expect(button).toHaveCount(1);await expect(page.locator('[data-order-receipt]')).toHaveCount(1);await expect(page.locator('[data-order-invoice]')).toHaveCount(0);
  const bounds=await button.boundingBox(),firstLine=await page.locator('.purchase-order-line').first().boundingBox();expect(bounds.y).toBeLessThan(firstLine.y);
  await button.focus();await page.keyboard.press('Enter');await expect(dialog).toBeVisible();await accessible(page);await page.screenshot({path:testInfo.outputPath('cancelar-pedido-modal.png'),fullPage:true});
- await page.keyboard.press('Escape');await expect(button).toBeFocused();expect(data.writes).toHaveLength(0);await expect(page.locator('.order-state-label')).toContainText('Pendiente');
- await page.keyboard.press('Enter');await dialog.locator('[value=cancel]').click();await expect(button).toBeFocused();expect(data.writes).toHaveLength(0);
+ await closeAndReturn(()=>page.keyboard.press('Escape'));expect(data.writes).toHaveLength(0);await expect(page.locator('.order-state-label')).toContainText('Pendiente');
+ await button.press('Enter');await closeAndReturn(()=>dialog.locator('[value=cancel]').click());expect(data.writes).toHaveLength(0);
  await page.keyboard.press('Enter');const changed=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/cancelacion'));await dialog.locator('[value=confirm]').click();expect((await changed).status()).toBe(200);
  await expect(page.locator('.order-state-label')).toContainText('Cancelado');await expect(button).toHaveCount(0);await expect(page.locator('#order-title-'+data.order.id)).toBeFocused();await expect(page.locator('#page-status')).toContainText('Pedido cancelado');expect(data.writes).toHaveLength(1);
  expect((await (await request.get('/api/productos/'+data.products[0].id)).json()).data.stock).toBe(10);

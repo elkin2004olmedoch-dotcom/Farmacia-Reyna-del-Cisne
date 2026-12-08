@@ -31,7 +31,9 @@ test('cabecera permite buscar con teclado y navegar por categorías, cobertura y
   await expect(page.locator('#catalog-grid article').first()).toBeVisible();expect(new URL(page.url()).searchParams.get('category')).toBe('cuidado');
   await page.locator('.site-footer').getByRole('link',{name:'Entrega en Ecuador',exact:true}).focus();await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/index.html#cobertura$/);
-  const coverage=page.locator('#cobertura');await coverage.locator('summary').focus();await page.keyboard.press('Enter');await expect(coverage).toHaveJSProperty('open',true);await expect(coverage.locator('p')).toBeVisible();await expect(coverage.locator('p')).toContainText('todo Ecuador');
+  const coverage=page.locator('#cobertura'),summary=coverage.locator('summary');await expect(page.locator('body')).not.toHaveAttribute('data-session-pending','');
+  if(await coverage.evaluate(element=>element.open)){await summary.press('Enter');await expect(coverage).toHaveJSProperty('open',false);}
+  await summary.press('Enter');await expect(coverage).toHaveJSProperty('open',true);await expect(coverage.locator('p')).toBeVisible();await expect(coverage.locator('p')).toContainText('todo Ecuador');
   const account=page.locator('#account-menu-toggle');await account.focus();await page.keyboard.press('Enter');await expect(account).toHaveAttribute('aria-expanded','true');
   const orders=page.locator('#account-menu').getByRole('link',{name:'Mis pedidos',exact:true});await expect(orders).toBeVisible();await expect(orders).toHaveAttribute('href','pedidos.html');await orders.focus();await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/cuenta.html\?next=pedidos.html$/);await expect(page.locator('#login-form')).toBeVisible();

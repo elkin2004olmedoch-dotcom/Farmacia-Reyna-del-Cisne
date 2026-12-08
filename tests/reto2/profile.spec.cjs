@@ -25,7 +25,9 @@ for(const role of ['user','admin','repartidor'])test(`perfil ${role}: entra, val
  }finally{if(role==='admin')await request.put('/api/auth/me',{headers:{Authorization:'Bearer '+saved.token},data:{nombre:saved.usuario.nombre,telefono:saved.usuario.telefono}});}
 });
 test('perfil muestra fallos y limpia los datos al vencer la sesión',async({page,request})=>{
- const saved=await session(request,'user');await page.addInitScript(token=>sessionStorage.setItem('farmacia-mvc-token',token),saved.token);await page.goto('/cuenta.html');
+ const saved=await session(request,'user');
+ const exchange=await page.request.post('/api/auth/web/exchange',{headers:{Authorization:'Bearer '+saved.token,Origin:'http://localhost:3300','X-Farmacia-Web':'1'},data:{}});
+ expect(exchange.status()).toBe(200);await page.goto('/cuenta.html');
  await page.route('**/api/auth/me',route=>route.request().method()==='PUT'?route.fulfill({status:503,json:{ok:false,error:{message:'No se pudo guardar. Inténtalo de nuevo.'}}}):route.continue());await page.locator('#profile-name').fill('Perfil Conservado');await page.getByRole('button',{name:'Guardar cambios'}).click();await expect(page.locator('#profile-status')).toContainText('No se pudo guardar');await expect(page.locator('#profile-name')).toHaveValue('Perfil Conservado');await expect(page.getByRole('button',{name:'Guardar cambios'})).toBeEnabled();
  await page.unroute('**/api/auth/me');await request.post('/api/auth/logout',{headers:{Authorization:'Bearer '+saved.token}});await page.getByRole('button',{name:'Guardar cambios'}).click();await expect(page.locator('#login-form')).toBeVisible();await expect(page.locator('#profile-form')).toHaveCount(0);expect(await page.evaluate(()=>sessionStorage.getItem('farmacia-mvc-token'))).toBeNull();
 });
