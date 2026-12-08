@@ -33,6 +33,15 @@
 | [API REST · Ver un producto en JSON](https://farmacia-reina-del-cisne-aula.onrender.com/api/productos/solar) | Consulta pública de la ficha de Eucerin. |
 | [API REST · Dónde se devuelve un error en JSON](./backend/middleware/errors.cjs#L17) | Si falta la sesión, el [control de acceso genera el error 401](./backend/middleware/auth.cjs#L11). El manejador devuelve el estado HTTP, el código, el mensaje y el identificador de la petición. |
 
+#### Del botón Guardar al endpoint
+
+1. **Origen.** Al guardar un proveedor nuevo, Ember valida el formulario y entrega sus campos al modelo. [Acción del formulario](./frontend/reto3/controllers.js#L110-L123)
+2. **Salida del navegador.** El cliente elige `POST`, convierte los datos a JSON y los envía con Fetch al mismo dominio. En el aula el destino es `POST https://farmacia-reina-del-cisne-aula.onrender.com/api/admin/proveedores`. [Elección del método](./src/models/admin.js#L24) · [Construcción de la URL](./frontend/config.js#L4-L6) · [Envío con Fetch](./src/models/api.js#L21)
+3. **Entrada al backend.** Express lee el JSON y monta las rutas bajo `/api`. El router recibe `POST /admin/proveedores`, verifica la sesión, exige el rol de administrador y valida los campos antes de llamar al controlador. [Entrada de Express](./backend/app.cjs#L26-L28) · [Endpoint que recibe el POST](./backend/routes/index.cjs#L79)
+4. **Escritura y respuesta.** Prisma crea el proveedor en la base. Express responde `201 Created` con el registro en JSON. Ember muestra «Proveedor creado.» y actualiza el listado. [Escritura con Prisma](./backend/models/proveedores.cjs#L17) · [Respuesta HTTP](./backend/controllers/inventario.cjs#L11) · [Actualización en Ember](./frontend/reto3/controllers.js#L122-L134)
+
+Para observarlo en el aula, abre las herramientas del navegador, selecciona **Red → Fetch/XHR**, guarda un proveedor de práctica y selecciona la petición **POST**. En **Encabezados** aparecen la URL y el estado, en **Carga útil** los campos enviados y en **Respuesta** el registro creado.
+
 ### 4. Evidencia y código del proyecto
 
 | Enlace | Qué puedes ver |
