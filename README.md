@@ -11,6 +11,10 @@
 | [Kárdex del aula](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex) | Entradas, salidas y saldo por referencia interna, lote del fabricante o producto. Desde Compras por lote puedes abrir la referencia directamente. Requiere acceso administrativo. |
 | [Logs de administración](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=auditoria) | Acciones por administrador y cambios por tabla, con fecha de Ecuador. |
 | [Reto 3 · proveedores en Ember](https://farmacia-reina-del-cisne-aula.onrender.com/reto3.html#/proveedores) | Acceso por rol, alta, edición y baja lógica de proveedores. |
+| [MVC en Ember · Vista](./frontend/reto3/templates/components/supplier-form.hbs#L1) | El formulario muestra los datos del proveedor. Al pulsar **Guardar**, se ejecuta la acción que recibe como `@save`. |
+| [Conexión entre la vista y el controlador](./frontend/reto3/templates/proveedores.hbs#L7) | La pantalla de proveedores pasa la acción del controlador al formulario mediante `@save={{this.save}}`. |
+| [MVC en Ember · Controlador](./frontend/reto3/controllers.js#L110-L123) | La acción `save` valida el formulario. Si encuentra un error, enfoca el campo que debe corregirse. Si los datos son válidos, llama al modelo. |
+| [MVC en Ember · Modelo](./frontend/reto3/models/suppliers.mjs#L9-L21) | El modelo prepara los campos del proveedor y usa el [cliente de la API](./src/models/admin.js#L24) para crear el registro con `POST` o editarlo con `PUT`. |
 | [Informe técnico del Reto 3](docs/INFORME-RETO-3.pdf) | Arquitectura, pruebas de compras e inventario, capturas del aula y guía para la defensa. |
 | [Frontend · frontend/](./frontend/) | Plantillas de las pantallas y generador del sitio. |
 | [Código del navegador · src/](./src/) | HTML publicado, estilos, modelos, vistas y controladores del cliente. |
