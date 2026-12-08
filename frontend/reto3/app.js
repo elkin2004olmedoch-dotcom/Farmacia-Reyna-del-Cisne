@@ -73,6 +73,10 @@ PharmacyApp.instanceInitializer({
   name: 'sesion-web',
   initialize(instance) {
     const router = instance.lookup('service:router');
+    window.document.getElementById('skip-content').addEventListener('click', event => {
+      event.preventDefault();
+      window.document.getElementById('reto3').focus();
+    });
     events.addEventListener('session:expired', () => {
       auth.clear();
       if (router.currentRouteName === 'proveedores') router.replaceWith('acceso');

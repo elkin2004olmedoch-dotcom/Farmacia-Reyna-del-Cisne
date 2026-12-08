@@ -42,6 +42,11 @@ export async function mascotaController({administration=false,courier=false,solo
   template.innerHTML=`<div class="companion"><section class="panel" id="panel" aria-labelledby="title" hidden><header><div><span class="eyebrow">${courier?"TU ASISTENTE DE REPARTO":administration?"ASISTENTE DE ADMINISTRACIÓN":"TU COMPAÑERO DE FARMACIA"}</span><h2 id="title">Goti te acompaña</h2><p>${courier?"Pedidos, rutas y entrega":administration?"Catálogo, pedidos y entregas":"Ayuda para navegar y preparar tu compra"}</p></div><button class="close" id="close" aria-label="Cerrar ayuda" type="button">×</button></header><div class="preferences"><label>Compañero<select id="character"><option value="farmi">Farmi</option><option value="boti">Boti</option><option value="goti">Goti</option></select></label></div><div class="messages" id="messages" role="log" tabindex="0" aria-label="${courier?"Ayuda de reparto":administration?"Asistente de administración":"Ayuda de la farmacia"}" aria-live="polite"></div><nav class="shortcuts" id="shortcuts" aria-label="Preguntas rápidas de esta sección"></nav><form id="form"><label for="input" class="sr-only">¿Qué necesitas?</label><input id="input" maxlength="${administration?3000:300}" autocomplete="off" placeholder="${administration?"Ej. actualiza precio de…":"¿Qué necesitas?"}" required><button type="submit" aria-label="Enviar consulta">↑</button></form><p class="local-note">${courier?"Ayuda con tus entregas":administration?"Los cambios usan tu sesión y requieren confirmación":"Evita compartir datos personales o de salud."}</p></section><div class="bubble" id="bubble" role="status" hidden></div><button class="avatar" id="avatar" type="button" aria-label="Haz saltar a Goti"><canvas id="canvas" width="192" height="208" aria-hidden="true"></canvas></button><button class="launcher" id="launcher" type="button" aria-label="${courier?"Abrir ayuda de reparto":administration?"Abrir asistente administrativo":"Abrir ayuda de la farmacia"}" aria-expanded="false" aria-controls="panel"><span class="online" aria-hidden="true"></span><span id="launcher-label">${courier?"Ayuda de reparto":administration?"Ayuda administrativa":"¿Te ayudo?"}</span><span aria-hidden="true">↗</span></button></div>`;
   root.append(template.content.cloneNode(true));document.body.append(host);
   const find=selector=>root.querySelector(selector);
+  const shortcut=document.createElement('button');
+  shortcut.type='button';shortcut.className='skip-link';shortcut.textContent='Consultar a Goti';
+  document.querySelector('a.skip-link')?.after(shortcut);
+  let returnFocus=find('#launcher');
+  shortcut.addEventListener('click',()=>open(true,shortcut));
   let previousTopic=null,reference=null,topicHistory=[];
   const canvas=find('#canvas');let context;try{context=canvas.getContext('2d');}catch{context=null;}
   // SVG keeps the same atlas and animation usable when Canvas is unavailable.
@@ -119,12 +124,13 @@ export async function mascotaController({administration=false,courier=false,solo
     clearTimeout(bubbleTimer);find('#bubble').textContent=text;find('#bubble').hidden=false;
     bubbleTimer=setTimeout(()=>{find('#bubble').hidden=true;},4000);
   }
-  function open(value){
+  function open(value,trigger=find('#launcher')){
+    if(value&&find('#panel').hidden)returnFocus=trigger;
     refreshQuickQuestions();
     find('#panel').hidden=!value;find('#launcher').setAttribute('aria-expanded',String(value));
     find('#launcher-label').textContent=value?'Cerrar ayuda':courier?'Ayuda de reparto':administration?'Ayuda administrativa':'¿Te ayudo?';
     if(value){find('#bubble').hidden=true;setState('waving',{loops:1});find('#input').focus();}
-    else find('#launcher').focus();
+    else (returnFocus?.isConnected?returnFocus:find('#launcher')).focus();
   }
   function append(text,type='bot',actions=[]){
     const message=document.createElement('div');message.className=`message ${type}`;
@@ -227,7 +233,7 @@ export async function mascotaController({administration=false,courier=false,solo
   });
   setCharacter(selected);
   append(greeting||`¡Hola! Soy ${PEOPLE[selected]}. Te ayudo a encontrar productos y a preparar tu compra. Elige una opción o escribe el nombre de un producto.`, 'bot',staff?[]:[{label:'Explorar catálogo',href:'catalogo.html'}]);
-  function remove(){clearTimeout(bubbleTimer);clearInterval(refreshTimer);questionObserver.disconnect();events.removeEventListener('session:expired',clearPrivate);events.removeEventListener('session:changed',clearPrivate);window.removeEventListener('hashchange',refreshQuickQuestions);document.getElementById('admin-table-choice')?.removeEventListener('change',refreshQuickQuestions);host.remove();if(globalThis.FarmaciaMascota?.open===open)delete globalThis.FarmaciaMascota;}
+  function remove(){clearTimeout(bubbleTimer);clearInterval(refreshTimer);questionObserver.disconnect();events.removeEventListener('session:expired',clearPrivate);events.removeEventListener('session:changed',clearPrivate);window.removeEventListener('hashchange',refreshQuickQuestions);document.getElementById('admin-table-choice')?.removeEventListener('change',refreshQuickQuestions);shortcut.remove();host.remove();if(globalThis.FarmaciaMascota?.open===open)delete globalThis.FarmaciaMascota;}
   onMount?.(remove);
   await loadManifest();if(!host.isConnected)return null;refreshTimer=manifest?.complete?null:setInterval(loadManifest,15000);
   requestAnimationFrame(tick);

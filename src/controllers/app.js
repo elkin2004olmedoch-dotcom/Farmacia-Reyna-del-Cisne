@@ -24,7 +24,11 @@ async function renderPage(page){
     if(Object.hasOwn(controllers,page))await controllers[page]();
     const controls=document.getElementById('screen-controls');
     if(controls)controls.disabled=false;
-    document.getElementById('contenido').inert=false;
+    const main=document.getElementById('contenido');
+    const waitingForContent=main.inert&&location.hash==='#contenido'&&
+      (document.activeElement===document.body||document.activeElement?.matches('a.skip-link'));
+    main.inert=false;
+    if(waitingForContent)main.focus();
   }catch(error){message(error.message,true,true);document.querySelectorAll('[data-loading]').forEach(el=>el.textContent='No se pudieron cargar los datos. Intenta nuevamente.');}
 }
 async function initialize() {

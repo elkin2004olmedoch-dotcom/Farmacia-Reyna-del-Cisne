@@ -9,17 +9,17 @@
   <section class="card">
     <h2>Dar de baja a {{this.deleting.nombre}}</h2>
     <p>El proveedor quedará inactivo. Se conservará su historial de compras.</p>
-    <div class="actions"><button type="button" class="primary" disabled={{this.busy}} {{on "click" this.remove}}>Confirmar baja</button><button type="button" disabled={{this.busy}} {{on "click" this.close}}>Cancelar</button></div>
+    <div class="actions"><button type="button" class="primary" disabled={{this.busy}} {{on "click" this.remove}}>Confirmar baja</button><button id="supplier-cancel-removal" type="button" disabled={{this.busy}} {{on "click" this.close}}>Cancelar</button></div>
   </section>
 {{else}}
   {{#if this.model}}
-    <div class="heading"><p>{{this.model.total}} proveedores registrados</p><button type="button" class="primary" disabled={{this.busy}} {{on "click" this.newRecord}}>Nuevo proveedor</button></div>
+    <div class="heading"><p>{{this.model.total}} proveedores registrados</p><button id="supplier-new" type="button" class="primary" disabled={{this.busy}} {{on "click" this.newRecord}}>Nuevo proveedor</button></div>
     <ul class="records row">
       {{#each this.model.items as |item|}}
         <li class="col-12 col-md-6"><article class="card">
           <div class="heading"><h2>{{item.nombre}}</h2><span class="state">{{if item.activo "Activo" "Inactivo"}}</span></div>
           <dl><dt>RUC</dt><dd>{{item.ruc}}</dd><dt>Contacto</dt><dd>{{item.email}}<br>{{item.telefono}}</dd><dt>Dirección</dt><dd>{{item.direccion}}</dd></dl>
-          <div class="actions"><button type="button" disabled={{this.busy}} {{on "click" (fn this.edit item)}}>Editar</button>{{#if item.activo}}<button type="button" disabled={{this.busy}} {{on "click" (fn this.askRemove item)}}>Dar de baja</button>{{/if}}</div>
+          <div class="actions"><button id={{concat "supplier-edit-" item.id}} type="button" disabled={{this.busy}} {{on "click" (fn this.edit item)}}>Editar</button>{{#if item.activo}}<button id={{concat "supplier-remove-" item.id}} type="button" disabled={{this.busy}} {{on "click" (fn this.askRemove item)}}>Dar de baja</button>{{/if}}</div>
         </article></li>
       {{else}}
         <li class="col-12"><p>Todavía no hay proveedores registrados.</p></li>

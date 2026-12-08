@@ -2,7 +2,7 @@
   <h2>{{if @record "Editar proveedor" "Nuevo proveedor"}}</h2>
   <fieldset disabled={{@busy}}>
     <div class="row">
-      <label class="col-12 col-md-6">Nombre <input name="nombre" value={{@record.nombre}} required minlength="2" maxlength="120"></label>
+      <label class="col-12 col-md-6">Nombre <input id="supplier-name" name="nombre" value={{@record.nombre}} required minlength="2" maxlength="120"></label>
       <label class="col-12 col-md-6">RUC <input name="ruc" value={{@record.ruc}} inputmode="numeric" required pattern="[0-9]{13}" maxlength="13"></label>
       <label class="col-12 col-md-6">Correo <input name="email" type="email" value={{@record.email}} required maxlength="254"></label>
       <label class="col-12 col-md-6">Teléfono <input name="telefono" type="tel" value={{@record.telefono}} required maxlength="20"></label>

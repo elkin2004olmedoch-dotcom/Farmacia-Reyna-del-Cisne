@@ -5,6 +5,14 @@ import {suppliers, supplierValues} from './models/suppliers.mjs';
 const {default: Controller} = globalThis.require('@ember/controller');
 const {setProperties} = globalThis.require('@ember/object');
 const {getOwner} = globalThis.require('@ember/owner');
+const {schedule} = globalThis.require('@ember/runloop');
+
+function focusAfterRender(id, fallback) {
+  schedule('afterRender', () => {
+    const control = window.document.getElementById(id) || window.document.getElementById(fallback);
+    control?.focus();
+  });
+}
 
 export class AccessController extends Controller {
   enter = async event => {
@@ -50,13 +58,27 @@ export class SuppliersController extends SessionController {
   newRecord = () => this.openEditor(null);
   edit = record => this.openEditor(record);
   openEditor(record) {
+    this.returnTo = record ? 'supplier-edit-' + record.id : 'supplier-new';
     setProperties(this, {editing: true, record, active: record?.activo ?? true, deleting: null, conflict: false, error: '', notice: ''});
+    focusAfterRender('supplier-name');
   }
-  close = () => setProperties(this, {editing: false, record: null, deleting: null, conflict: false, error: ''});
-  askRemove = record => setProperties(this, {deleting: record, editing: false, error: '', notice: ''});
+  restoreFocus() {
+    if (this.returnTo) focusAfterRender(this.returnTo, 'supplier-new');
+    this.returnTo = null;
+  }
+  close = () => {
+    setProperties(this, {editing: false, record: null, deleting: null, conflict: false, error: ''});
+    if (!this.busy) this.restoreFocus();
+  };
+  askRemove = record => {
+    this.returnTo = 'supplier-remove-' + record.id;
+    setProperties(this, {deleting: record, editing: false, error: '', notice: ''});
+    focusAfterRender('supplier-cancel-removal');
+  };
 
   // Un cambio de ruta invalida respuestas que aún pertenezcan a la sesión anterior.
   reset() {
+    this.returnTo = null;
     this.generation = (this.generation || 0) + 1;
     setProperties(this, {model: null, busy: false, editing: false, record: null, deleting: null, conflict: false, error: '', notice: ''});
   }
@@ -70,7 +92,10 @@ export class SuppliersController extends SessionController {
     } catch (error) {
       if (generation === this.generation) setProperties(this, {error: error.message, conflict: error.code === 'SUPPLIER_CHANGED'});
     } finally {
-      if (generation === this.generation) setProperties(this, {busy: false});
+      if (generation === this.generation) {
+        setProperties(this, {busy: false});
+        if (!this.editing && !this.deleting) this.restoreFocus();
+      }
     }
   }
 

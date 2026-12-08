@@ -40,7 +40,13 @@ export function layoutController() {
   function closeSearch(){delete document.body.dataset.searchOpen;searchToggle?.setAttribute('aria-expanded','false');}
   searchToggle?.addEventListener('click',()=>{const show=document.body.dataset.searchOpen!=='true';if(show){document.body.dataset.searchOpen='true';document.getElementById('global-search')?.focus();}else closeSearch();searchToggle.setAttribute('aria-expanded',String(show));});
   function closeMenu(focus=false){menu.hidden=true;if(overlay){overlay.hidden=true;main.inert=false;}document.body.classList.remove('admin-menu-open');button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Abrir menú');if(focus)button.focus();}
-  button.addEventListener('click',()=>{if(!menu.hidden){closeMenu(true);return;}menu.hidden=false;if(overlay){overlay.hidden=false;main.inert=true;document.body.classList.add('admin-menu-open');menu.querySelector('a')?.focus();}button.setAttribute('aria-expanded','true');button.setAttribute('aria-label','Cerrar menú');});
+  button.addEventListener('click',()=>{
+    if(!menu.hidden){closeMenu(true);return;}
+    menu.hidden=false;
+    if(overlay){overlay.hidden=false;main.inert=true;document.body.classList.add('admin-menu-open');}
+    button.setAttribute('aria-expanded','true');button.setAttribute('aria-label','Cerrar menú');
+    menu.querySelector('a[href]')?.focus();
+  });
   document.addEventListener('keydown',event=>{
     if(event.key==='Escape' && document.body.dataset.searchOpen==='true' && !document.querySelector('dialog[open]')){closeSearch();searchToggle?.focus();}
     if(event.key==='Escape' && !menu.hidden)closeMenu(true);

@@ -22,6 +22,8 @@ button { min-height: 44px; border: 1px solid #81404d; border-radius: .4rem; padd
 button.primary { background: #681e2a; color: white; }
 button:disabled { opacity: .7; cursor: wait; }
 :focus-visible { outline: 3px solid #156691; outline-offset: 2px; }
+#skip-content { position: fixed; z-index: 10; top: .5rem; left: .5rem; padding: .65rem 1rem; background: #681e2a; color: white; transform: translateY(-160%); }
+#skip-content:focus { transform: none; }
 .access-card, .card { padding: clamp(1rem, 3vw, 1.5rem); background: #fffdf8; border: 1px solid #d9c9b9; border-radius: .65rem; overflow-wrap: anywhere; }
 .access-card { max-width: 32rem; margin: 2rem auto; }
 .access-card h1 { margin-top: 0; }
