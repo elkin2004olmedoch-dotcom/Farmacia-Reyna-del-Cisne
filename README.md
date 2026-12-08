@@ -46,6 +46,8 @@ Para observarlo en el aula, abre las herramientas del navegador, selecciona **Re
 
 #### Seguridad básica de la API
 
+**Middleware de Express.** La [carpeta de middleware](./backend/middleware/) contiene controles reutilizados por las rutas. En la [ruta de alta de proveedores](./backend/routes/index.cjs#L79), Express ejecuta primero `auth` (sesión), luego `admin` (rol) y después los validadores. Cada control llama a `next()` para continuar. El [validador final](./backend/middleware/validation.cjs#L12-L16) deja los campos aceptados en `req.input` para el controlador. Si falla un control, el [middleware de errores](./backend/middleware/errors.cjs#L4-L17) responde en JSON.
+
 | Control | Dónde verlo en el código |
 | --- | --- |
 | Inicio de sesión | [Hash y comparación de contraseñas con bcrypt](./backend/controllers/auth.cjs#L17-L30) · [Límite de intentos y respuesta 429](./backend/routes/index.cjs#L21-L28) |
