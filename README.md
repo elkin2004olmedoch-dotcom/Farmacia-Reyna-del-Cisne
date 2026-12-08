@@ -15,6 +15,8 @@
 | [Conexión entre la vista y el controlador](./frontend/reto3/templates/proveedores.hbs#L7) | La pantalla de proveedores pasa la acción del controlador al formulario mediante `@save={{this.save}}`. |
 | [MVC en Ember · Controlador](./frontend/reto3/controllers.js#L110-L123) | La acción `save` valida el formulario. Si encuentra un error, enfoca el campo que debe corregirse. Si los datos son válidos, llama al modelo. |
 | [MVC en Ember · Modelo](./frontend/reto3/models/suppliers.mjs#L9-L21) | El modelo prepara los campos del proveedor y usa el [cliente de la API](./src/models/admin.js#L24) para crear el registro con `POST` o editarlo con `PUT`. |
+| [API REST · Implementación del CRUD de proveedores](./backend/routes/index.cjs#L78-L83) | El backend usa JavaScript con Node.js y Express. Estas rutas comprueban la sesión y el rol antes de consultar, crear, editar o dar de baja proveedores. Prisma conecta el backend con la base de datos. |
+| [API REST · Abrir proveedores en el aula](https://farmacia-reina-del-cisne-aula.onrender.com/api/admin/proveedores) | Con sesión administrativa, `GET` devuelve los proveedores en JSON. Sin sesión responde `401`. Para ver una respuesta pública, abre la [ficha de Eucerin en JSON](https://farmacia-reina-del-cisne-aula.onrender.com/api/productos/solar). |
 | [Informe técnico del Reto 3](docs/INFORME-RETO-3.pdf) | Arquitectura, pruebas de compras e inventario, capturas del aula y guía para la defensa. |
 | [Frontend · frontend/](./frontend/) | Plantillas de las pantallas y generador del sitio. |
 | [Código del navegador · src/](./src/) | HTML publicado, estilos, modelos, vistas y controladores del cliente. |
