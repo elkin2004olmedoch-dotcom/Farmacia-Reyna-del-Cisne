@@ -19,7 +19,8 @@ function createFixture(){
     return resolved;
   }
   function removeDirectory(){if(fs.existsSync(directory))fs.rmSync(checkedDirectory(),{recursive:true,force:true});}
-  const database=postgres || 'file:'+path.join(checkedDirectory(),'email.db').replaceAll('\\','/');
+  // El aula usa un único escritor SQLite, incluso al recibir peticiones concurrentes.
+  const database=postgres || 'file:'+path.join(checkedDirectory(),'email.db').replaceAll('\\','/')+'?connection_limit=1';
   const isolated={SystemRoot:process.env.SystemRoot,PATH:process.env.PATH,TEMP:tempRoot,TMP:tempRoot,NODE_ENV:'test',DATABASE_URL:database,JWT_SECRET:randomBytes(48).toString('hex'),CORS_ORIGIN:'http://localhost:3300',ADMIN_EMAIL:'email-admin@example.ec',ADMIN_PASSWORD:'SyntheticEmailAdmin2026!',UPLOAD_DIR:path.join(directory,'uploads'),IMAGE_STORAGE:'local',PAYPHONE_ENABLED:'false',EMAIL_VERIFICATION_ENABLED:'false',PERF_DIAGNOSTICS:'0',RENDER:'false'};
   const source=path.join(root,'backend/prisma',postgres?'postgresql':''),schema=path.join(checkedDirectory(),'schema');
   let db;

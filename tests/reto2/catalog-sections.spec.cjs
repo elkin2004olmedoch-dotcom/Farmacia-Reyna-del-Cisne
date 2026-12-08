@@ -29,7 +29,8 @@ test('dieciséis secciones mantienen navegación, URL y teclado en portada y fil
   await expect(page.locator('#catalog-category')).toHaveValue('ortopedia');
   await expect(page.locator('#catalog-category option')).toHaveCount(17);
   await page.reload();await expect(page.locator('#catalog-category')).toHaveValue('ortopedia');
-  const select=page.locator('#catalog-category');await select.focus();await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('Tab');
+  await expect(page.locator('#screen-controls')).toBeEnabled();
+  const select=page.locator('#catalog-category');await select.focus();await expect(select).toBeFocused();await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('Tab');
   await expect(select).toHaveValue('bienestar');await expect(page).toHaveURL(/category=bienestar/);
   await page.locator('#catalog-clear').click();await expect(select).toHaveValue('todos');expect(new URL(page.url()).searchParams.has('category')).toBe(false);
   expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
