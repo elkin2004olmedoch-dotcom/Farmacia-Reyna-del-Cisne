@@ -19,6 +19,8 @@ La [publicación para clase](https://github.com/elkin2004olmedoch-dotcom/Farmaci
 
 ### Las siete pruebas que pide el docente
 
+Para mostrar el inventario de Eucerin, abre su kárdex desde los [accesos para la defensa](../README.md#accesos-para-la-defensa). Para mostrar cuánto entró, cuánto salió y cuánto queda de un lote, selecciona la referencia de esa compra.
+
 | Prueba mínima | Evidencia que puedes enseñar |
 | --- | --- |
 | Login admin obtiene JWT | En [pruebas de API](../tests/reto2/api.test.cjs), el primer caso inicia sesión y verifica el JWT firmado. En la exposición basta mostrar que el caso pasó, sin proyectar el token. |

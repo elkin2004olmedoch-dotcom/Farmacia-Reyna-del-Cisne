@@ -8,6 +8,8 @@
 
 ## Goti como cliente
 
+Para abrir la ficha de Eucerin en el aula o en la principal y consultar las pruebas de esta versión, usa los [accesos para la defensa](../README.md#accesos-para-la-defensa).
+
 1. En el catálogo, abre «¿Te ayudo?» y escribe «¿Tienen Eucerim?». Revisa el nombre, la foto y la ficha que ofrece la farmacia.
 2. Escribe «ponme dos Photoaging al carrito porfa». Con una única coincidencia disponible, revisa producto, cantidad, precio unitario y subtotal. Con varias coincidencias, elige la presentación.
 3. Pulsa «No, cancelar» y pide «mi carrito». Repite la petición, pulsa «Sí, confirmar» y recarga la página. Las dos unidades deben seguir en el carrito. Confirma otra vez sin una propuesta pendiente para comprobar que la compra no se duplica.

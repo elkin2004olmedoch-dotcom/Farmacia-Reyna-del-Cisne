@@ -24,6 +24,12 @@ La cobertura nacional comienza con envío gratuito; Puerto Quito conserva su tar
 
 ## Cómo presentar los tres retos
 
+### Accesos para la defensa
+
+- **Goti en la ficha de Eucerin.** Abre «¿Te ayudo?» y pregunta «Eucerin pa q sirve?» y luego «¿de qué tamaño viene?». [Ficha del aula](https://farmacia-reina-del-cisne-aula.onrender.com/producto.html?id=solar) · [Ficha de la tienda principal](https://farmacia-reina-del-cisne.onrender.com/producto.html?id=solar)
+- **Kárdex de Eucerin.** Entra como administrador para ver los movimientos actuales del producto. Para seguir un lote concreto, abre su referencia desde Compras por lote. El aula usa una base temporal y las referencias cambian al reiniciar. [Movimientos de Eucerin](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=kardex&producto=solar) · [Compras por lote](https://farmacia-reina-del-cisne-aula.onrender.com/admin.html?tabla=lotes)
+- **Pruebas.** [Resultados de la versión presentada](https://github.com/elkin2004olmedoch-dotcom/Farmacia-Reyna-del-Cisne/actions/runs/47981228125) · [Historial de verificaciones](https://github.com/elkin2004olmedoch-dotcom/Farmacia-Reyna-del-Cisne/actions/workflows/verify-mvc.yml)
+
 Para comprobar el recorrido de la mascota y repetir las pruebas por reto, consulta la [revisión funcional de los tres retos](docs/REVISION-TRES-RETOS.md).
 
 1. Abre el Reto 1, agrega un producto al carrito y recarga. El sitio histórico conserva `index.html`, `assets/`, `data/` y `js/` en la raíz. Para ejecutarlo localmente, usa `node scripts/serve.cjs`.
