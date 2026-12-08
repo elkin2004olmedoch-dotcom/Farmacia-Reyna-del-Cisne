@@ -1,6 +1,16 @@
 const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const confirmation=text=>({text,actions:[{label:'Sí, confirmar',command:'confirmar'},{label:'No, cancelar',command:'cancelar'}]});
 const validPrice=value=>(typeof value==='number'||typeof value==='string'&&/^\d+(?:\.\d+)?$/.test(value))&&Number.isFinite(Number(value))&&Number(value)>=0;
+export function productSelection(products,items,removing=false){
+  const selectable=products.filter(p=>removing||(!p.soloConsulta&&!p.restricted&&p.activo!==false&&validPrice(p.precio)&&p.stock>(items[p.id]||0)));
+  const result={text:selectable.length?'Elige un producto y revisa la cantidad antes de confirmar.':'Consulta con la farmacia las condiciones de compra.',visualSummary:{kind:'products',items:products}};
+  if(!selectable.length)return result;
+  const options=selectable.map(p=>({value:p.id,label:p.nombre+(removing?' · '+items[p.id]+' en carrito':' · $'+Number(p.precio).toFixed(2))}));
+  result.fields=[{name:'product',label:removing?'Producto de tu carrito':'Producto disponible',options}];
+  if(!removing)result.fields.push({name:'quantity',label:'Cantidad',type:'number',min:1,max:99,step:1,value:1});
+  result.submit=values=>'seleccionar '+(removing?'quitar ':'agregar ')+values.product+(removing?'':' '+values.quantity);
+  return result;
+}
 /** Only cart operations. Checkout, payment and administration are never submitted here. */
 export function createCustomerCommandExecutor({catalog,cart,allowed=()=>true,navigate=()=>{},orders,session=()=>null}){
   let proposal=null,busy=false;
@@ -30,7 +40,7 @@ export function createCustomerCommandExecutor({catalog,cart,allowed=()=>true,nav
       return {text:items.length?'Tus pedidos más recientes. El precio mostrado es el registrado al comprar.':'Todavía no tienes pedidos en esta cuenta.',visualSummary:{kind:'orders',items},actions:[{label:'Ver mis pedidos',href:'pedidos.html'}]};
     }catch(error){if([401,403].includes(error.status)||session()!==user)return account();throw error;}
   }
-  return async text=>{
+  return async (text,{actionsOnly=false}={})=>{
     if(busy)return {text:'Espera a que termine la solicitud anterior.'};busy=true;
     try{
       const value=normalize(text);
@@ -58,14 +68,14 @@ export function createCustomerCommandExecutor({catalog,cart,allowed=()=>true,nav
       if(/^(?:comprar|finalizar compra|ir a pagar|confirmar pedido)$/.test(value))return review('checkout');
       const choice=value.match(/^seleccionar (agregar|quitar) ([a-z0-9-]{1,80})(?: (\d{1,2}))?$/);
       if(choice){const product=await catalog.find(choice[2]);if(choice[1]==='quitar')return review('remove',product);const quantity=Number(choice[3]||1);if(!Number.isInteger(quantity)||quantity<1||!available(product,quantity+(cart.read()[product?.id]||0)))throw new Error('No hay unidades disponibles para esa cantidad en línea.');return review('add',product,quantity);}
+      if(actionsOnly&&!/^(?:quita|quitar|elimina|eliminar)\b/.test(value))return null;
       if(!/\b(productos?|buscar|busca|busco|agrega|agregar|anade|anadir|quita|quitar|elimina|eliminar)\b/.test(value))return null;
       const removing=/\b(quita|quitar|elimina|eliminar)\b/.test(value),items=cart.read();
       const query=value.replace(/^(?:quiero |necesito )?(?:buscar|busca|busco|agrega|agregar|anade|anadir|quita|quitar|elimina|eliminar|ver|muestra)?\s*(?:un |los |mis |todos los )?(?:productos?)?\s*/,'').replace(/\b(?:al|del|el|mi) carrito\b/g,'').trim();
       const result=removing?{items:(await Promise.all(Object.keys(items).map(findProduct))).filter(Boolean)}:catalog.page?await catalog.page({q:query,pageSize:8}):{items:await catalog.all()};
       const products=result.items.filter(p=>p&&p.activo!==false&&(!removing||items[p.id])&&(!query||catalog.page&&!removing||normalize(p.nombre).includes(query))).slice(0,8);
       if(!products.length)return {text:'No encuentro productos disponibles con esa búsqueda. Prueba con otro nombre o abre el catálogo.'};
-      const selectable=products.filter(p=>removing||available(p,1+(items[p.id]||0)));
-      return {text:`${products.length} productos encontrados.${selectable.length?' Elige uno; revisarás la acción antes de confirmarla.':' Coordina disponibilidad y atención con la farmacia.'}`,visualSummary:productsSummary(products.map(p=>visual(p,removing?items[p.id]:null))),...(selectable.length?{fields:[{name:'product',label:removing?'Producto de tu carrito':'Producto disponible',options:selectable.map(p=>({value:p.id,label:`${p.nombre} · ${p.soloConsulta?'Consultar precio y disponibilidad':'$'+Number(p.precio).toFixed(2)}${removing?' · '+items[p.id]+' en carrito':''}`}))},...(removing?[]:[{name:'quantity',label:'Cantidad',type:'number',min:1,max:99,step:1,value:1}])],submit:values=>`seleccionar ${removing?'quitar':'agregar'} ${values.product}${removing?'':' '+values.quantity}`}:{})};
+      return productSelection(products.map(p=>visual(p,removing?items[p.id]:null)),items,removing);
     }finally{busy=false;}
   };
 }

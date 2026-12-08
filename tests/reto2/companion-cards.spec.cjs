@@ -14,10 +14,10 @@ test('Goti muestra producto real y carrito vigente, confirma sin comprar, teclad
   const product=await createProduct(page),context=await browser.newContext({viewport:{width:320,height:900}}),client=await context.newPage(),errors=[];client.on('pageerror',error=>errors.push(error.message));
   try{
     await client.goto('/catalogo.html');const pet=client.locator('farmacia-mascota');await pet.locator('#launcher').click();
-    const searches=[];client.on('request',request=>{const url=new URL(request.url());if(url.pathname==='/api/productos')searches.push(url);});
+    const searches=[];client.on('request',request=>{const url=new URL(request.url());if(url.pathname==='/api/goti/consulta')searches.push(url);});
     await send(pet,'buscar '+product.nombre);let card=pet.locator('.companion-card').last();await expect(card).toContainText(product.nombre);await expect(card).toContainText('Frasco de 100 ml');
     await expect(card.locator('img')).toHaveAttribute('src',product.imagen);await expect(card.locator('img')).toHaveAttribute('loading','lazy');await expect(card.getByRole('link')).toHaveAttribute('href','producto.html?id='+product.id);
-    expect(searches.some(url=>url.searchParams.get('pageSize')==='8')).toBe(true);expect(searches.some(url=>url.searchParams.get('pageSize')==='100')).toBe(false);
+    expect(searches).toHaveLength(1);
     await pet.getByLabel('Cantidad',{exact:true}).fill('2');await pet.getByRole('button',{name:'Revisar antes de confirmar'}).click();await pet.getByRole('button',{name:'Sí, confirmar'}).focus();await client.keyboard.press('Enter');
     await expect(pet.locator('#messages')).toContainText('Añadido: 2');await client.getByRole('button',{name:'Cerrar carrito',exact:true}).click();await send(pet,'mi carrito');await expect(pet.locator('.companion-cards').last()).toContainText('Subtotal de productos');await expect(pet.locator('#messages')).toContainText('envío se confirma en el checkout');
     expect(new URL(client.url()).pathname).toBe('/catalogo.html');
@@ -26,7 +26,7 @@ test('Goti muestra producto real y carrito vigente, confirma sin comprar, teclad
   }finally{await context.close();}
 });
 test('fotos rotas y nombres hostiles conservan tarjetas de texto y Goti animada',async({page})=>{
-  await page.route('**/api/productos?*',async route=>{const url=new URL(route.request().url());if(url.searchParams.get('pageSize')!=='8')return route.continue();await route.fulfill({json:{ok:true,data:{items:[{id:'gel-tarjeta-xss',nombre:'<img src=x onerror=alert(1)> '+'nombre'.repeat(35),precio:null,stock:1,activo:true,imagen:'assets/images/no-existe.jpg',presentacion:'<script>alert(1)</script>',alt:'Envase de prueba'}],page:1,pageSize:8,total:1}}});});
+  await page.route('**/api/goti/consulta',async route=>{await route.fulfill({json:{data:{texto:'Resultado del catálogo',tema:'producto',visualSummary:{kind:'products',items:[{id:'gel-tarjeta-xss',nombre:'<img src=x onerror=alert(1)> '+'nombre'.repeat(35),precio:null,stock:1,activo:true,imagen:'assets/images/no-existe.jpg',presentacion:'<script>alert(1)</script>',alt:'Envase de prueba'}]}}}});});
   const errors=[];page.on('pageerror',error=>errors.push(error.message));await page.goto('/catalogo.html');const pet=page.locator('farmacia-mascota');await pet.locator('#launcher').click();await send(pet,'buscar gel');
   const card=pet.locator('.companion-card').last();await expect(card).toContainText('<img src=x onerror=alert(1)>');await expect(card).toContainText('Precio por confirmar');await expect(card.locator('img')).toHaveAttribute('src','assets/images/producto-sin-imagen.svg');await expect(card.locator('script')).toHaveCount(0);
   const before=await page.evaluate(()=>FarmaciaMascota.getStatus());await expect.poll(()=>page.evaluate(()=>FarmaciaMascota.getStatus().frame)).not.toBe(before.frame);expect(errors).toEqual([]);

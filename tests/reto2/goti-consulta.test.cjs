@@ -13,7 +13,7 @@ test('interpreta dos temas coloquiales y solo devuelve información propia',asyn
     return generated({temas:['horario','entrega'],texto:'Dato inventado'});
   }});
   const reply=await run(consult,'ñaño, ¿hasta qué hora atienden y hacen envíos?');
-  assert.equal(reply.origen,'gemini');assert.match(reply.texto,/19:00/);assert.match(reply.texto,/dirección/);assert.doesNotMatch(reply.texto,/inventado/);
+  assert.equal(reply.origen,undefined);assert.match(reply.texto,/19:00/);assert.match(reply.texto,/dirección/);assert.doesNotMatch(reply.texto,/inventado/);
 });
 test('recupera el catálogo antes de Gemini, limita contexto y muestra datos actuales',async()=>{
   let lookedUp=false;
@@ -25,7 +25,7 @@ test('recupera el catálogo antes de Gemini, limita contexto y muestra datos act
     return generated({temas:['producto']});
   }});
   const result=await run(consult,'¿Tienen parasetamol?',{historial:Array(8).fill('catalogo')});
-  assert.equal(result.origen,'gemini');assert.match(result.texto,/Paracetamol/);assert.match(result.texto,/Caja/);assert.match(result.texto,/1\.40/);assert.match(result.texto,/2 unidades/);
+  assert.equal(result.origen,undefined);assert.match(result.texto,/Paracetamol/);assert.match(result.texto,/Caja/);assert.match(result.texto,/1\.40/);assert.match(result.texto,/2 unidades/);
 });
 test('una repregunta relee la ficha y conserva las restricciones superpuestas',async()=>{
   const consult=createConsultation({key:'',products:async()=>({items:[item]}),findProduct:async id=>{assert.equal(id,item.id);return {...item,soloConsulta:true,requiereReceta:true};}});
@@ -36,7 +36,7 @@ test('una repregunta relee la ficha y conserva las restricciones superpuestas',a
 test('consultas sensibles, ajenas y clínicas reciben orientación local',async()=>{
   let calls=0;const consult=withKey({generate:()=>{calls++;}});
   for(const question of ['mi correo es a@example.ec','mi cédula es 1234567890','¿qué dosis tomo?','cuéntame un chiste','¿qué antibiótico me tomo?','tengo dolor de pecho']){
-    assert.equal((await run(consult,question)).origen,'local');
+    assert.equal((await run(consult,question)).origen,undefined);
   }
   assert.match((await run(consult,'¿qué antibiótico me tomo?')).texto,/receta/i);
   assert.match((await run(consult,'¿qué dosis de amoxisilina tomo?')).texto,/receta/i);
@@ -66,7 +66,7 @@ test('un término inventado por el modelo no dispara búsquedas ni aparece en la
 });
 test('429 usa la guía local y evita volver a gastar cuota durante la espera',async()=>{
   let calls=0;const consult=withKey({generate:()=>{calls++;throw Object.assign(Error(),{status:429});}});
-  for(let i=0;i<2;i++){const reply=await run(consult,'¿Hacen envíos a domicilio?');assert.equal(reply.origen,'local');assert.match(reply.texto,/cobertura/);assert.match(reply.texto,/ocupad|saturad/i);}
+  for(let i=0;i<2;i++){const reply=await run(consult,'¿Hacen envíos a domicilio?');assert.equal(reply.origen,undefined);assert.match(reply.texto,/cobertura/);assert.doesNotMatch(reply.texto,/Gemini|Google|asistente con IA/i);}
   assert.equal(calls,1);
 });
 test('el SDK oficial genera la petición REST de Gemini y reconoce un error HTTP 429',async t=>{
@@ -89,8 +89,8 @@ test('el SDK oficial genera la petición REST de Gemini y reconoce un error HTTP
     ]});
   });
   const consult=withKey({});
-  assert.equal((await run(consult,'¿Dónde quedan?')).origen,'gemini');
-  assert.match((await run(consult,'¿Dónde quedan?')).texto,/ocupado/);
+  assert.equal((await run(consult,'¿Dónde quedan?')).tema,'ubicacion');
+  assert.match((await run(consult,'¿Dónde quedan?')).texto,/Puerto Quito/);
   assert.match((await run(consult,'¿Dónde quedan?')).texto,/Puerto Quito/);
   assert.equal(transport.mock.callCount(),2);
 });
@@ -99,7 +99,7 @@ test('respeta GEMINI_MODEL de Render al crear el controlador',async()=>{
   try{
     process.env.GEMINI_MODEL='modelo-del-entorno';
     const consult=withKey({generate:req=>{assert.equal(req.model,'modelo-del-entorno');return generated({temas:['horario']});}});
-    assert.equal((await run(consult,'horario')).origen,'gemini');
+    assert.equal((await run(consult,'horario')).tema,'horario');
   }finally{if(prior===undefined)delete process.env.GEMINI_MODEL;else process.env.GEMINI_MODEL=prior;}
 });
 test('normaliza nombres fonéticos de Ecuador sin alterar la concentración',async()=>{
@@ -112,7 +112,7 @@ test('reconoce expresiones de síntomas sin enviar información clínica al prov
   const consult=withKey({generate:()=>assert.fail('consulta externa inesperada')});
   for(const [phrase,reply] of [['algo pal dolor de panza',/abdom|barriga/i],['algo pal dolor de barriga',/abdom|barriga/i],['pastilla pa la gripe',/gripe/i],['pastilla pa la resfrío',/resfrío|gripe/i],['algo pal chuchaqui',/chuchaqui|resaca/i],['crema pa quemaduras',/quemadura/i],['jarabe pa la tos seca',/tos seca/i]]){
     const result=await run(consult,phrase);
-    assert.equal(result.origen,'local');assert.equal(result.tema,'salud');assert.match(result.texto,reply);assert.match(result.texto,/farmacéutico/i);
+    assert.equal(result.origen,undefined);assert.equal(result.tema,'salud');assert.match(result.texto,reply);assert.match(result.texto,/farmacéutico/i);
   }
 });
 test('resuelve precio, receta, jarabe y cantidad sin perder la referencia ni adivinar unidades',async()=>{
@@ -132,4 +132,15 @@ test('rechaza un historial manipulado y recupera la guía ante respuestas invál
       await assert.rejects(run(consult,q,extra),{code:'INVALID_QUESTION'});
     assert.match((await run(consult,'¿Hacen envíos a domicilio?')).texto,/cobertura/);
   }
+});
+
+test('Goti muestra fichas públicas con una errata y no identifica al proveedor en la respuesta',async()=>{
+  const row={...item,id:'solar',nombre:'Eucerin',imagen:'assets/images/solar.webp'};
+  const consult=withKey({products:async q=>({items:q==='euserin'?[row]:[],aproximadas:true}),generate:()=>generated({temas:['producto']})});
+  const answer=await run(consult,'Oye, busco Euserin porfa');
+  assert.equal(answer.visualSummary.items[0].id,'solar');
+  assert.equal(answer.visualSummary.items[0].imagen,row.imagen);
+  assert.equal(answer.visualSummary.items[0].proveedorId,undefined);
+  assert.equal(answer.origen,undefined);
+  assert.match((await run(consult,'¿Quién ganó el fútbol?')).texto,/fuera de mis límites/i);
 });

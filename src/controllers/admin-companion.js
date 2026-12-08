@@ -97,6 +97,7 @@ export function createAdminCommandExecutor({model=administration,deliveryModel=d
       }
       }
       if(command.type==='help')return reply(Object.values(instructions).join('\n\n'));
+      if(command.type==='off-topic'&&confirm)return null;
       if(['off-topic','needs-details'].includes(command.type))return reply(command.message);
       if(command.type==='navigate'){if(!navigate)throw new Error('La navegación del panel no está disponible.');await navigate(command.section);return reply('Sección abierta.');}
       if(command.type==='open-editor'){if(!openEditor)throw new Error('El formulario del panel no está disponible.');await openEditor(command.section,command.values,command.record);return reply(command.message||'Formulario abierto. Completa los datos reales y guarda el registro.');}
@@ -150,5 +151,5 @@ export async function adminCompanionController({refresh=()=>{},navigate,openEdit
     const options=section==='productos'?[['Cambiar precio o stock','product'],['Aplicar descuento directo','product']]:section==='promociones'?[['Publicar promoción','promotion'],['Cambiar un producto','product']]:[['Actualizar un producto','product'],['Publicar una promoción','promotion'],['Proveedores y lotes','inventory'],['Crear registros','records']];
     return options.map(([label,key])=>({label,...(key==='product'||key==='promotion'?{text:key==='product'?'actualizar productos':'poner en promocion'}:{reply:instructions[key]})}));
   };
-  return mascotaController({administration:true,questions,command:text=>{if(!auth.isAdmin)throw new Error('Inicia sesión nuevamente como administrador.');return execute(text);},onMount:remove=>events.addEventListener('session:expired',remove,{once:true}),greeting:'¡Hola! Puedo gestionar productos, promociones, proveedores, lotes, inventario y pedidos. Tus órdenes se procesan en el panel. Para una pregunta general, elige «Preguntar con Gemini». Escribe ayuda para ver órdenes y campos requeridos. Si faltan datos reales, te los pediré o abriré su formulario.'});
+  return mascotaController({administration:true,questions,command:text=>{if(!auth.isAdmin)throw new Error('Inicia sesión nuevamente como administrador.');return execute(text);},onMount:remove=>events.addEventListener('session:expired',remove,{once:true}),greeting:'¡Hola! Puedo gestionar productos, promociones, proveedores, lotes, inventario y pedidos. Puedes preguntarme por la farmacia o escribir «ayuda» para ver las órdenes disponibles.'});
 }

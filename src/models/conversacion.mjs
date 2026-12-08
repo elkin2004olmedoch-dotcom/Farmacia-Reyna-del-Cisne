@@ -31,8 +31,8 @@ export function serviceReply(text,previous){
 
 export function productQuestion(text){
   const words=normalize(text);
-  return words.match(/\b(?:a como (?:esta|sale|tienen)|cuanto (?:vale|cuesta)|(?:tienes|tienen|venden|busco)|precio (?:del?|de la))\s+(?:(?:el|la|los|las|un|una)\s+)?(.+)$/)?.[1]
-    ?.replace(/\s+(?:por favor|porfa|bro|pana)$/,'').trim();
+  return words.match(/\b(?:a como (?:esta|sale|tienen)|me (?:das|muestras)|en cuanto (?:esta|sale)|cuanto (?:vale|cuesta)|(?:tienes|tienen|venden|busco|buscar|busca|quisiera|necesito|quiero comprar|quiero|agregar|agrega|anade)|precio (?:del?|de la))\s+(?:(?:el|la|los|las|un|una)\s+)?(.+)$/)?.[1]
+    ?.replace(/\s+(?:al carrito|por favor|porfa|bro|pana)\b/g,'').trim();
 }
 
 export function asksAboutLastProduct(text){

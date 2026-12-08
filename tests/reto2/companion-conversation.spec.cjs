@@ -1,12 +1,12 @@
 const {test,expect}=require('./browser-fixture.cjs');
 const AxeBuilder=require('@axe-core/playwright').default;
 const {randomUUID}=require('node:crypto');
-test('Goti consulta el catálogo desde la mascota y olvida el contexto al cambiar de modo',async({page})=>{
+test('Goti consulta el catálogo desde la mascota y conserva el contexto en el mismo chat',async({page})=>{
  await page.goto('/catalogo.html');
  const pet=page.locator('farmacia-mascota');
  await pet.locator('#launcher').click();
  const mode=pet.getByRole('combobox',{name:'Modo'});
- await mode.selectOption('consulta');
+ await expect(mode).toHaveCount(0);
  const ask=async text=>{
    const response=page.waitForResponse(r=>r.url().endsWith('/api/goti/consulta'));
    await pet.locator('#input').fill(text);
@@ -19,9 +19,8 @@ test('Goti consulta el catálogo desde la mascota y olvida el contexto al cambia
  };
  expect((await ask('¿Cuál es el horario?')).historial).toEqual([]);
  expect((await ask('¿Y el domingo?')).historial).toEqual(['horario']);
- await mode.selectOption('local');
- await mode.selectOption('consulta');
- expect((await ask('¿Tienen Eucerin Photoaging?')).historial).toEqual([]);
+
+ expect((await ask('¿Tienen Eucerin Photoaging?')).historial).toEqual(['horario','horario']);
  expect((await ask('¿cuánto vale?')).referencia).toBe('solar');
  expect((await ask('¿tienen de 500?')).referencia).toBe('solar');
  await expect(pet.locator('#messages')).toContainText('¿Qué unidad acompaña a 500');

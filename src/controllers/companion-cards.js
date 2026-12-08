@@ -20,13 +20,18 @@ export function appendCompanionCards(target,summary,doc=document){
   if(!summary||!['products','cart','orders'].includes(summary.kind)||!Array.isArray(summary.items))return;
   const group=doc.createElement('div');group.className='companion-cards';
   const text=(tag,value)=>{const node=doc.createElement(tag);node.textContent=String(value??'');return node;};
+  const archivePrefix=doc.location?.pathname?.startsWith('/reto1/')?'/':'';
+  function imageUrl(value){
+    const url=productImageUrl(value);
+    return url.startsWith('assets/')?archivePrefix+url:url;
+  }
   function productCard(product,historical=false){
     if(!product||!recordId.test(product.id||'')||typeof product.nombre!=='string')return null;
     const card=doc.createElement('article');card.className='companion-card';
-    const image=doc.createElement('img');image.src=productImageUrl(product.imagen);image.alt=product.alt||product.nombre;image.width=64;image.height=64;image.loading='lazy';image.decoding='async';
-    image.addEventListener('error',()=>{image.src=productImageUrl(null);},{once:true});
+    const image=doc.createElement('img');image.src=imageUrl(product.imagen);image.alt=product.alt||product.nombre;image.width=64;image.height=64;image.loading='lazy';image.decoding='async';
+    image.addEventListener('error',()=>{image.src=imageUrl(null);},{once:true});
     const copy=doc.createElement('div');copy.className='companion-card-copy';
-    const link=text('a',product.nombre);link.href='producto.html?id='+product.id;copy.append(link);
+    const link=text('a',product.nombre);link.href=archivePrefix+'producto.html?id='+product.id;copy.append(link);
     if(product.presentacion)copy.append(text('p',product.presentacion));
     const amount=price(product.precio);copy.append(text('p',!historical&&product.soloConsulta?'Consultar precio y disponibilidad':amount===null?'Precio por confirmar':money(amount)+(historical?' al comprar':' por unidad')));
     if(product.cantidad)copy.append(text('p','Cantidad: '+product.cantidad));
