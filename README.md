@@ -28,6 +28,7 @@
 | Enlace | Qué puedes ver |
 | --- | --- |
 | [API REST · Implementación del CRUD de proveedores](./backend/routes/index.cjs#L78-L83) | El backend usa JavaScript con Node.js y Express. Estas rutas comprueban la sesión y el rol antes de consultar, crear, editar o dar de baja proveedores. Prisma conecta el backend con la base de datos. |
+| [Patrón MVC · Modelo que guarda el proveedor en la base de datos](./backend/models/proveedores.cjs#L17) | El [controlador](./backend/controllers/inventario.cjs#L11) recibe los datos validados y llama al modelo. El modelo ejecuta `db.proveedor.create({data})` con el [cliente Prisma compartido](./backend/models/db.cjs#L3). Así el formulario puede cambiar sin modificar la consulta a la base. |
 | [Frontend · Configuración de la API](./frontend/config.js#L2-L7) | Aquí se define el origen y se construyen las rutas bajo `/api`. El [cliente Fetch](./src/models/api.js#L21) usa esa URL para enviar cada petición. |
 | [API REST · Ver un producto en JSON](https://farmacia-reina-del-cisne-aula.onrender.com/api/productos/solar) | Consulta pública de la ficha de Eucerin. |
 | [API REST · Dónde se devuelve un error en JSON](./backend/middleware/errors.cjs#L17) | Si falta la sesión, el [control de acceso genera el error 401](./backend/middleware/auth.cjs#L11). El manejador devuelve el estado HTTP, el código, el mensaje y el identificador de la petición. |
